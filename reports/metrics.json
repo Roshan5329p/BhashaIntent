@@ -1,0 +1,16 @@
+{
+  "status": "pending",
+  "reason": "pending \u2014 0 human audio clips in data/dev.jsonl. Synthetic text data is excluded from speech evaluation.",
+  "manifest": "data/dev.jsonl",
+  "hardware": {
+    "machine": "Windows-10-10.0.26300-SP0",
+    "python": "3.10.21",
+    "cpu_count": 20,
+    "ram_gb": 23.78
+  },
+  "systems": {
+    "A": "pending",
+    "B": "pending",
+    "C": "pending"
+  }
+}
