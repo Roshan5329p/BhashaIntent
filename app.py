@@ -73,6 +73,7 @@ pipeline = BhashaPipeline()
 app = FastAPI(title="BhashaIntent", version="1.0.0")
 
 if WEB_DIR.exists():
+    app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
 
 

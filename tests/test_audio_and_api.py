@@ -35,6 +35,11 @@ def _make_wav_bytes(duration_s: float, freq_hz: float = 0.0, amp: float = 0.0, s
 
 
 def test_health_and_examples():
+    r_index = client.get("/")
+    assert r_index.status_code == 200
+    assert client.get("/web/styles.css").status_code == 200
+    assert client.get("/web/app.js").status_code == 200
+
     r = client.get("/api/health")
     assert r.status_code == 200
     data = r.json()
