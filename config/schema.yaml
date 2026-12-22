@@ -1,0 +1,142 @@
+schema_version: "1.0"
+timezone: "Asia/Kolkata"
+supported_language_pairs:
+  - "hi-en"
+  - "te-en"
+
+enums:
+  service:
+    - "electricity"
+    - "water"
+    - "property_tax"
+    - "gas"
+  complaint_category:
+    - "power_outage"
+    - "water_supply"
+    - "streetlight"
+    - "garbage"
+    - "billing"
+    - "other"
+
+slot_formats:
+  consumer_id:
+    type: "string"
+    pattern: "^[0-9]{4,12}$"
+    description: "4 to 12 digit consumer number as a string preserving leading zeros."
+  application_id:
+    type: "string"
+    pattern: "^[A-Za-z0-9-]{4,16}$"
+    description: "Application ID string preserving leading zeros."
+  appointment_id:
+    type: "string"
+    pattern: "^[A-Za-z0-9-]{3,16}$"
+    description: "Appointment ID string preserving leading zeros."
+  date:
+    type: "string"
+    pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    description: "ISO date YYYY-MM-DD in Asia/Kolkata."
+  location:
+    type: "string"
+    min_length: 2
+    max_length: 80
+    description: "Locality, area, ward, or city name."
+
+intents:
+  CHECK_BILL:
+    required: ["service"]
+    optional: ["consumer_id"]
+    needs_confirmation: false
+    description: "Check current bill amount or due date for a utility service."
+  PAY_BILL:
+    required: ["service", "consumer_id"]
+    optional: []
+    needs_confirmation: true
+    description: "Simulated bill payment for a utility service and consumer ID."
+  CHECK_APPLICATION_STATUS:
+    required: ["application_id"]
+    optional: []
+    needs_confirmation: false
+    description: "Check status of a submitted public-service application."
+  REGISTER_COMPLAINT:
+    required: ["complaint_category"]
+    optional: ["location"]
+    needs_confirmation: true
+    description: "Register a civic or utility complaint."
+  BOOK_APPOINTMENT:
+    required: ["date"]
+    optional: ["service"]
+    needs_confirmation: true
+    description: "Book a service center appointment on a valid future date."
+  CANCEL_APPOINTMENT:
+    required: []
+    required_any_of:
+      - ["appointment_id"]
+      - ["date"]
+    optional: ["service"]
+    needs_confirmation: true
+    description: "Cancel an existing appointment by ID or unambiguous date."
+  FIND_OFFICE:
+    required: ["location"]
+    optional: ["service"]
+    needs_confirmation: false
+    description: "Locate the nearest public-service office for a given area."
+  HELP:
+    required: []
+    optional: []
+    needs_confirmation: false
+    description: "Explain supported public-service actions and examples."
+  UNKNOWN:
+    required: []
+    optional: []
+    needs_confirmation: false
+    description: "Out-of-scope or unsupported request."
+
+clarification_templates:
+  service:
+    hi-en: "Kaunsi service ke liye — electricity, water, property tax ya gas?"
+    te-en: "Ee service kosam — electricity, water, property tax leda gas?"
+  consumer_id:
+    hi-en: "Kripya apna 4 se 12 digit ka consumer number batayein."
+    te-en: "Dayachesi mee 4 nundi 12 digits consumer number cheppandi."
+  application_id:
+    hi-en: "Kripya apna application ID batayein."
+    te-en: "Dayachesi mee application ID cheppandi."
+  appointment_id:
+    hi-en: "Cancel karne ke liye appointment ID ya exact date batayein."
+    te-en: "Cancel cheyyadaniki mee appointment ID leda exact date cheppandi."
+  complaint_category:
+    hi-en: "Complaint kis baare mein hai — bijli, paani, streetlight, garbage ya billing?"
+    te-en: "Complaint deni gurinchi — current, neellu, streetlight, garbage leda billing?"
+  date:
+    hi-en: "Appointment kis date ke liye chahiye?"
+    te-en: "Appointment ఏ date ki kavali? Dayachesi exact date cheppandi."
+  location:
+    hi-en: "Kripya apna area ya locality ka naam batayein."
+    te-en: "Dayachesi mee area leda locality peru cheppandi."
+  ambiguous_date:
+    hi-en: "Date clear nahi hai — kripya exact date batayein (jaise kal ya agla Tuesday)."
+    te-en: "Date clear ga ledu — dayachesi exact date cheppandi."
+  past_date:
+    hi-en: "Yeh date beet chuki hai. Kripya aane wali koi date batayein."
+    te-en: "Aa date ayipoyindi. Dayachesi mundu vache date cheppandi."
+  slot_conflict:
+    hi-en: "Do alag details mili hain — kripya confirm karein ki kaunsi sahi hai."
+    te-en: "Rendu veru details vachayi — edhi correct oo cheppandi."
+  digit_disagreement:
+    hi-en: "Consumer number clear nahi suna — kripya apna consumer number phir se bolein."
+    te-en: "Consumer number clear ga vinapadaledu — dayachesi malli cheppandi."
+  multiple_intents:
+    hi-en: "Aapne ek se zyada kaam bole hain — pehle kaunsa karna hai?"
+    te-en: "Meeru okatikante ekkuva panulu chepparu — mundu edhi cheyyali?"
+  action_negated:
+    hi-en: "Aapne yeh action mana kiya hai. Kripya batayein aap kya karna chahte hain."
+    te-en: "Meeru aa pani vaddu annaru. Dayachesi em cheyyalo cheppandi."
+  action_conflict:
+    hi-en: "Ek hi kaam ke liye haan aur na dono mila hai — kripya clear karein."
+    te-en: "Oke paniki cheyyamani mariyu vaddu ani rendu vachayi — dayachesi clear cheyyandi."
+  ambiguous_intent:
+    hi-en: "Mujhe pakka samajh nahi aaya — kya aap bill check, pay, complaint ya appointment chahte hain?"
+    te-en: "Naaku sarigga ardham kaledu — meeru bill check, pay, complaint leda appointment kavala?"
+  cancelled:
+    hi-en: "Theek hai, cancel kar diya. Aap aur kya madad chahte hain?"
+    te-en: "Sare, cancel chesanu. Meeku inka em help kavali?"

@@ -1,0 +1,7 @@
+{
+  "top1": 0.55,
+  "margin": 0.15,
+  "close_intent_margin": 0.12,
+  "tuned_on": "placeholder_uncalibrated",
+  "note": "Initial placeholders; tune only on human data/dev.jsonl clips."
+}

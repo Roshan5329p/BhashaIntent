@@ -1,0 +1,37 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Model weights & caches
+models/
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.joblib
+
+# Audio & private recordings
+data/audio/
+*.wav
+*.mp3
+*.webm
+*.ogg
+*.m4a
+*.flac
+!data/fixtures/consented/*.wav
+
+# Local prompt / OS files
+antigravity_master_prompt.md
+.DS_Store
+Thumbs.db
