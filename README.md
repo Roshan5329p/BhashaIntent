@@ -1,0 +1,106 @@
+# BhashaIntent (AICUXORA 2027 · PS-02)
+
+A voice interface for public-service requests in **Telugu-English (`te-en`)** and **Hindi-English (`hi-en`)** speech. It returns a structured intent and required details—or asks one focused clarification question when evidence is insufficient.
+
+> **Core Research Claim:** *We measure whether meaning-safe checks reduce incorrect acceptance in code-mixed service speech, and at what coverage.*
+
+> **Simulation & Privacy Notice:** All services, offices, accounts, and receipts are **fictional and simulated**. No real payments or government API calls occur. Uploaded or recorded audio is processed ephemerally and deleted immediately after each request.
+
+---
+
+## Demo Link & Status
+
+- **Public Demo Link:** `pending` (local demo ready on `http://127.0.0.1:8000`; public HTTPS tunnel / cloud hosting requires explicit team approval).
+- **Primary ASR (`bodhan-ai/indic-transcribe-flex`):** Adapter implemented (`src/asr/flex.py`); awaiting Hugging Face access token (`HF_TOKEN`).
+- **Active CPU ASR Fallback (`faster-whisper` `small`, INT8):** Downloaded and verified locally.
+- **Human Speech Evaluation (`data/dev.jsonl`, `data/test.jsonl`):** `pending` — awaiting human speaker recordings via `docs/scenario_cards.md`.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    A["Mic / Upload / Text Fallback"] --> B["FFmpeg -> 16kHz Mono WAV<br/>0.4-20s, 5MB, Frame-RMS VAD"]
+    B --> C["ASR Adapter<br/>Indic-Transcribe-Flex or Whisper small"]
+    C --> D["3-Script Normalizer<br/>NFC, ASCII lower, Digits, Number Words"]
+    D --> E["Slot Extractor<br/>Offsets, Dates, IDs, Corrections"]
+    D --> F["Intent Classifier<br/>char_wb TF-IDF + LogisticRegression"]
+    E --> G["9-Step Meaning-Safe Policy<br/>Fault Masking, Negation, Clarify, Confirm"]
+    F --> G
+    G --> H["PredictResponse JSON + Meaning Strip UI"]
+    H -->|"confirmed=true"| I["/api/simulate -> SIMULATED Receipt"]
+```
+
+---
+
+## Setup & Run (Tested Commands)
+
+### Windows (PowerShell 5.1)
+```powershell
+uv venv --python 3.10 .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+# Optional for Indic-Transcribe-Flex:
+# hf auth login
+python scripts\download_models.py --backend whisper
+python scripts\make_text_data.py
+python train.py
+pytest -q
+python scripts\bakeoff.py --manifest data\dev.jsonl
+python evaluate.py --manifest data\dev.jsonl
+uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+### Linux / macOS
+```bash
+python3.10 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python scripts/download_models.py --backend whisper
+python scripts/make_text_data.py && python train.py
+pytest -q
+uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000`.
+
+---
+
+## Hardware, CPU Path & Measured Memory
+
+- **Development / Test Machine:** Windows 11 (`10.0.26300`), 13th Gen Intel Core i7-13650HX (14 cores / 20 threads), 23.78 GB RAM, NVIDIA GeForce RTX 4050 Laptop GPU (6141 MiB).
+- **CPU Inference Path (`faster-whisper` `small`, `compute_type="int8"`):**
+  - Measured process RSS before model load: `52.1 MB`
+  - Measured process RSS after model load: `380.1 MB` (`load_ms = 1277.1 ms`)
+  - Measured process RSS after 1.5 s synthetic tone inference: `403.2 MB` (`inf_ms = 27325.1 ms` cold pass on non-speech tone)
+  - *Note:* Real human speech latency on CPU and GPU will be measured in `scripts/bakeoff.py` and `evaluate.py` once human dev/test clips are collected.
+
+---
+
+## Results (Honest Counts)
+
+| Check / Split | Scope | Result |
+|---|---|---|
+| Automated Test Suite (`pytest -q`) | Schema, 3-script normalization, dates, Section 6 policy, API errors | **21/21 passed**, **1 skipped** (`test_end_to_end_consented_human_audio`, no fixture yet) |
+| Intent Classifier CV (`train.py`) | 810 synthetic template utterances (`eval_scope: synthetic_text_cv_only`) | **0.976** 5-fold stratified macro-F1 |
+| ASR Bake-off (`scripts/bakeoff.py`) | `data/dev.jsonl` human speech | `pending` (0 human dev clips) |
+| System A / B / C (`evaluate.py`) | `data/dev.jsonl` & `data/test.jsonl` human speech | `pending` (0 human audio clips) |
+
+---
+
+## Limitations & Safety Design
+
+1. **ASR-Dropped Negation:** If the ASR model drops a negation word completely (e.g., omitting *"mat"* or *"cheyyoddu"*), downstream rules cannot reliably recover it. That is why all consequential actions (`PAY_BILL`, `REGISTER_COMPLAINT`, `BOOK_APPOINTMENT`, `CANCEL_APPOINTMENT`) **always require explicit confirmation** with digit-by-digit ID readback, and `/api/simulate` refuses unconfirmed consequential requests server-side.
+2. **Uncalibrated Classifier Scores:** `scores.top1` and `scores.margin` are raw model outputs, not calibrated probabilities, and are never labeled `"confidence %"` in the UI.
+3. **Kiosk / Helpline Impact:** Real-world deployment in municipal kiosks or helplines is a hypothesis requiring user testing and noise-robustness evaluation.
+
+---
+
+## Privacy, Attribution & AI-Assistance Disclosure
+
+- **Privacy:** Temporary audio files are deleted in `finally` blocks immediately after each request. No private recordings, secrets, or model weights are committed to git.
+- **Model Attribution:**
+  - **Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat** (crediting **NVIDIA Canary-1B-v2**; Indic Open Model License v1.0 — review hosting terms before any public deployment).
+  - Fallback ASR: **faster-whisper** / OpenAI Whisper `small` (MIT License).
+  - Full dependency and dataset licenses are in [ATTRIBUTION.md](ATTRIBUTION.md).
+- **AI-Assistance Disclosure:** Code, tests, and documentation were authored with AI coding assistance under human-specified contracts and verified locally via `pytest`, `uvicorn`, and browser inspection.
