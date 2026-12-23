@@ -13,6 +13,7 @@ from typing import Any
 
 import yaml
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -72,6 +73,20 @@ pipeline = BhashaPipeline()
 
 app = FastAPI(title="BhashaIntent", version="1.0.0")
 
+_cors_raw = os.getenv("BHASHA_CORS_ORIGINS", "*").strip()
+if _cors_raw == "*":
+    _allow_origins = ["*"]
+else:
+    _allow_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allow_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
 if WEB_DIR.exists():
     app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")
     app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
@@ -80,7 +95,12 @@ if WEB_DIR.exists():
 def _check_rate_limit(request: Request) -> None:
     if os.getenv("BHASHA_DISABLE_RATE_LIMIT", "").lower() in {"1", "true", "yes"}:
         return
-    client_ip = request.client.host if request.client else "unknown"
+    forwarded = request.headers.get("x-forwarded-for", "")
+    client_ip = (
+        forwarded.split(",")[0].strip()
+        if forwarded.strip()
+        else (request.client.host if request.client else "unknown")
+    )
     if not rate_limiter.allow(client_ip):
         raise HTTPException(
             status_code=429,
@@ -297,3 +317,7 @@ def simulate_action(payload: SimulateRequest, request: Request) -> SimulateRespo
         slots=clean_slots,
         summary=summary,
     )
+
+
+if WEB_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(WEB_DIR)), name="web_root")

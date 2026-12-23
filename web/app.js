@@ -2,6 +2,8 @@
   "use strict";
 
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+  const API_BASE = String(window.BHASHA_API_BASE || "").replace(/\/+$/, "");
+  const apiUrl = (path) => `${API_BASE}${path}`;
 
   const SLOT_ENUMS = {
     service: ["electricity", "water", "property_tax", "gas"],
@@ -851,7 +853,7 @@
     if (state.pendingContext) payload.context = state.pendingContext;
 
     try {
-      const res = await fetch("/api/predict-text", {
+      const res = await fetch(apiUrl("/api/predict-text"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -906,7 +908,7 @@
     if (state.pendingContext) formData.append("context", JSON.stringify(state.pendingContext));
 
     try {
-      const res = await fetch("/api/predict", { method: "POST", body: formData, signal: controller.signal });
+      const res = await fetch(apiUrl("/api/predict"), { method: "POST", body: formData, signal: controller.signal });
       if (!res.ok) {
         let detail = `HTTP ${res.status}`;
         try { detail = extractErrorDetail(await res.json(), detail); } catch (_) { /* ignore */ }
@@ -940,7 +942,7 @@
     }
 
     try {
-      const res = await fetch("/api/simulate", {
+      const res = await fetch(apiUrl("/api/simulate"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -977,7 +979,7 @@
 
   async function fetchHealth() {
     try {
-      const res = await fetch("/api/health");
+      const res = await fetch(apiUrl("/api/health"));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
 
@@ -1068,7 +1070,7 @@
 
   async function fetchExamples() {
     try {
-      const res = await fetch("/api/examples");
+      const res = await fetch(apiUrl("/api/examples"));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.examples = Array.isArray(data) ? data : Array.isArray(data.examples) ? data.examples : [];

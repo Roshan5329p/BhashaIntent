@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: bhashaintent-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    # 2 GB RAM recommended for faster-whisper + Python audio decoding
+    plan: standard
+    envVars:
+      - key: BHASHA_ASR_BACKEND
+        value: whisper
+      - key: BHASHA_WHISPER_MODEL
+        value: base
+      - key: BHASHA_DEVICE
+        value: cpu
+      - key: BHASHA_COMPUTE_TYPE
+        value: int8
+      - key: BHASHA_NLU_BACKEND
+        value: auto
+      - key: BHASHA_CORS_ORIGINS
+        value: "*"
