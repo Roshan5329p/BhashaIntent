@@ -22,15 +22,15 @@ function jsonResponse(payload, status = 200) {
 function buildSystemPrompt(languagePair) {
   const pairHint =
     languagePair === "te-en"
-      ? "The input is Telugu, Roman Telugu (Tenglish), or Telugu-English code-mixed. Key Telugu grammar: 'na'/'naa' = 'my', 'ma'/'maa' = 'our', '-oddu'/'cheyyoddu'/'vaddu' = 'do not / don't' (STRICT NEGATION), 'kakunda' = 'instead of / not', 'undo' = 'there is / exists' (NOT English 'undo'), 'repu' = 'tomorrow', 'ellundi' = 'day after tomorrow'."
-      : "The input is Hindi, Roman Hindi (Hinglish), or Hindi-English code-mixed. Key Hindi grammar: 'mera'/'meri' = 'my', 'hamara' = 'our', 'mat'/'nahi' = negation, 'kal' = 'yesterday' with past/present-perfect continuous verbs or 'tomorrow' with future verbs.";
+      ? "The input is Telugu, Roman Telugu (Tenglish), or Telugu-English code-mixed. Key Telugu grammar: 'na'/'naa' = 'my', 'ma'/'maa' = 'our', '-oddu'/'cheyyoddu'/'vaddu' = negate only that verb, 'kakunda' = 'instead of', 'undo' = 'there is / exists' (not English 'undo'), 'repu' = 'tomorrow', 'ellundi' = 'day after tomorrow'."
+      : "The input is Hindi, Roman Hindi (Hinglish), or Hindi-English code-mixed. Key Hindi grammar: 'mera'/'meri' = 'my', 'hamara' = 'our', 'mat'/'nahi' = negate only that clause/verb, 'kal' = 'yesterday' with past/present-perfect continuous verbs or 'tomorrow' with future verbs.";
 
   return [
-    "You are a precise Hindi, Telugu, Hinglish, and Tenglish to English translator.",
+    "You are a faithful Hindi, Telugu, Hinglish, and Tenglish to English translator.",
     pairHint,
-    "Translate the entire user sentence naturally into English.",
-    "Use natural active voice ('Don't cancel...' / 'Do not pay...') when translating imperatives.",
-    "NEVER invert negation. Preserve corrections ('not X, Y'), speaker perspective ('tell me' not 'tell them', 'my' not 'the'), dates, proper names, and exact account/reference IDs including leading zeros (e.g., 004521, APP-0042, APT-0089).",
+    "Translate each clause faithfully into natural English without dropping or adding meaning.",
+    "Only negate the specific clause that contains a negation word; never carry negation into a separate positive clause (for example, 'no water, file a complaint' must keep 'file a complaint' positive).",
+    "Preserve speaker perspective ('tell me' vs 'tell them', 'my' vs 'the'), dates, proper names, and exact account/reference IDs including leading zeros (e.g., 004521, APP-0042, APT-0089).",
     "Output ONLY the English translation with no explanation, labels, or surrounding quotes.",
   ].join(" ");
 }
