@@ -15,7 +15,6 @@
     ],
   };
 
-  // Mirrors config/schema.yaml for live client-side button state updates.
   const INTENT_SCHEMA = {
     CHECK_BILL: { required: ["service"], consequential: false },
     PAY_BILL: { required: ["service", "consumer_id"], consequential: true },
@@ -50,72 +49,102 @@
 
   const STATE_META = {
     idle: {
-      label: "Ready for Input",
-      description:
-        "Select Hindi-English or Telugu-English and tap the microphone, upload an audio clip, or use the text fallback.",
+      label: "Ready",
+      heroDot: "IDLE",
+      description: "Select Hindi-English or Telugu-English and speak, upload audio, or type a free-form request.",
       stageSubtitle: "Tap once to speak, tap again to send.",
       micLabel: "Tap to Speak",
       icon: "idle",
     },
     listening: {
-      label: "Listening…",
+      label: "Listening",
+      heroDot: "LIVE",
       description: "Speak naturally in Hindi-English or Telugu-English (max 20 seconds).",
       stageSubtitle: "Recording live — tap Stop & Send or Discard anytime.",
       micLabel: "Tap to Stop",
       icon: "listening",
     },
     processing: {
-      label: "Processing…",
-      description: "Running speech & NLU inference on the backend.",
-      stageSubtitle: "Analyzing your request on the server…",
+      label: "Processing",
+      heroDot: "RUN",
+      description: "Running speech & semantic NLU inference on the backend.",
+      stageSubtitle: "Analyzing your request…",
       micLabel: "Processing…",
       icon: "processing",
     },
     ready: {
       label: "Ready",
-      description: "Intent and required details understood. You can edit slots or run the simulated lookup.",
+      heroDot: "OK",
+      description: "Intent and required details understood. Review slots or run the simulated lookup.",
       stageSubtitle: "Ready for your next request.",
       micLabel: "Tap to Speak",
       icon: "ready",
     },
     confirm: {
-      label: "Confirm Action",
-      description: "Verify the extracted details and IDs below before confirming this simulated action.",
-      stageSubtitle: "Review details carefully before confirming.",
+      label: "Confirm",
+      heroDot: "CHK",
+      description: "Verify extracted details and IDs carefully before confirming this simulated action.",
+      stageSubtitle: "Confirm details to complete.",
       micLabel: "Tap to Speak",
       icon: "confirm",
     },
     clarify: {
-      label: "Clarification Needed",
-      description: "One or more required details are missing or ambiguous. Reply by voice, text, or edit the slot directly.",
-      stageSubtitle: "Awaiting a quick follow-up detail.",
-      micLabel: "Reply by Voice",
+      label: "Clarify",
+      heroDot: "ASK",
+      description: "One or more details are missing or ambiguous. Reply by voice, text, or edit the slot directly.",
+      stageSubtitle: "Awaiting a quick follow-up.",
+      micLabel: "Reply Voice",
       icon: "clarify",
     },
     unknown: {
-      label: "Unsupported / Out of Scope",
-      description: "This request could not be matched to a supported simulated public service.",
-      stageSubtitle: "Try asking about bills, complaints, appointments, or offices.",
+      label: "Unsupported",
+      heroDot: "OOS",
+      description: "This request is outside the supported simulated public services.",
+      stageSubtitle: "Try bills, complaints, appointments, or offices.",
       micLabel: "Tap to Speak",
       icon: "unknown",
     },
     error: {
       label: "Error",
-      description: "Inference could not be completed. Use Retry, upload another file, or try the text fallback.",
-      stageSubtitle: "Something went wrong — you can retry right away.",
+      heroDot: "ERR",
+      description: "Inference could not be completed. Use Retry, upload another clip, or try text.",
+      stageSubtitle: "You can retry immediately.",
       micLabel: "Try Again",
       icon: "error",
     },
   };
 
-  // DOM Elements
+  // DOM References
   const langButtons = Array.from(document.querySelectorAll(".seg-btn[data-lang]"));
   const filterButtons = Array.from(document.querySelectorAll(".filter-pill[data-filter]"));
+  const railTabs = Array.from(document.querySelectorAll(".rail-tab[data-nav-view]"));
+  const railNavItems = Array.from(document.querySelectorAll(".rail-nav-item[data-intent-quick]"));
+  const railAllIntentsBtn = document.getElementById("railAllIntentsBtn");
+  const railResetBtn = document.getElementById("railResetBtn");
+  const railModelSummary = document.getElementById("railModelSummary");
+  const openTechBtn = document.getElementById("openTechBtn");
+
   const healthPill = document.getElementById("healthPill");
   const healthText = document.getElementById("healthText");
+  const kpiTurns = document.getElementById("kpiTurns");
+  const kpiLatency = document.getElementById("kpiLatency");
+
+  const uploadTileBtn = document.getElementById("uploadTileBtn");
+  const liveVoiceTileBtn = document.getElementById("liveVoiceTileBtn");
+  const liveVoiceTileSub = document.getElementById("liveVoiceTileSub");
+
+  const statusHeroCard = document.getElementById("statusHeroCard");
+  const heroIntentDisplay = document.getElementById("heroIntentDisplay");
 
   const voiceStage = document.getElementById("voiceStage");
   const stageSubtitle = document.getElementById("stageSubtitle");
+  const telemetryStatusText = document.getElementById("telemetryStatusText");
+  const telemetryResetBtn = document.getElementById("telemetryResetBtn");
+  const calloutLang = document.getElementById("calloutLang");
+  const calloutAsr = document.getElementById("calloutAsr");
+  const calloutModel = document.getElementById("calloutModel");
+  const timelineCursor = document.getElementById("timelineCursor");
+
   const timerDisplay = document.getElementById("timerDisplay");
   const micBtn = document.getElementById("micBtn");
   const micBtnLabel = document.getElementById("micBtnLabel");
@@ -138,6 +167,7 @@
 
   const textFallbackForm = document.getElementById("textFallbackForm");
   const textInput = document.getElementById("textInput");
+  const clearTextBtn = document.getElementById("clearTextBtn");
   const textSubmitBtn = document.getElementById("textSubmitBtn");
 
   const errorBanner = document.getElementById("errorBanner");
@@ -160,6 +190,7 @@
   const restartClarifyBtn = document.getElementById("restartClarifyBtn");
 
   const slotsSection = document.getElementById("slotsSection");
+  const slotsEmptyHint = document.getElementById("slotsEmptyHint");
   const slotsGrid = document.getElementById("slotsGrid");
 
   const idReadbackBox = document.getElementById("idReadbackBox");
@@ -174,25 +205,29 @@
   const receiptSummary = document.getElementById("receiptSummary");
   const receiptDisclaimer = document.getElementById("receiptDisclaimer");
 
+  const techDetails = document.getElementById("techDetails");
   const latencySummary = document.getElementById("latencySummary");
   const metricStopToRender = document.getElementById("metricStopToRender");
   const metricServerTotal = document.getElementById("metricServerTotal");
   const metricAsrDecode = document.getElementById("metricAsrDecode");
   const metricNlu = document.getElementById("metricNlu");
+  const metricTop1 = document.getElementById("metricTop1");
   const metricScores = document.getElementById("metricScores");
   const metricModels = document.getElementById("metricModels");
   const copyJsonBtn = document.getElementById("copyJsonBtn");
   const rawJsonPre = document.getElementById("rawJsonPre");
 
+  const examplesSection = document.getElementById("examplesSection");
   const examplesGrid = document.getElementById("examplesGrid");
   const reloadExamplesBtn = document.getElementById("reloadExamplesBtn");
+  const resetSessionBtn = document.getElementById("resetSessionBtn");
 
-  // Application State
   const state = {
     languagePair: "hi-en",
     exampleFilter: "all",
     examples: [],
     selectedExampleId: null,
+    activeIntentQuick: null,
     inFlight: false,
     isRecording: false,
     activeController: null,
@@ -223,36 +258,35 @@
     const ns = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(ns, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "18");
-    svg.setAttribute("height", "18");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
     svg.setAttribute("fill", "none");
 
-    const addPath = (d, opts = {}) => {
+    const addPath = (d) => {
       const p = document.createElementNS(ns, "path");
       p.setAttribute("d", d);
-      p.setAttribute("stroke", opts.stroke || "currentColor");
-      p.setAttribute("stroke-width", opts.width || "2");
+      p.setAttribute("stroke", "currentColor");
+      p.setAttribute("stroke-width", "2.2");
       p.setAttribute("stroke-linecap", "round");
       p.setAttribute("stroke-linejoin", "round");
-      if (opts.fill) p.setAttribute("fill", opts.fill);
       svg.appendChild(p);
     };
 
-    const addCircle = (cx, cy, r, opts = {}) => {
+    const addCircle = (cx, cy, r, fill) => {
       const c = document.createElementNS(ns, "circle");
       c.setAttribute("cx", String(cx));
       c.setAttribute("cy", String(cy));
       c.setAttribute("r", String(r));
-      c.setAttribute("stroke", opts.stroke || "currentColor");
-      c.setAttribute("stroke-width", opts.width || "2");
-      if (opts.fill) c.setAttribute("fill", opts.fill);
+      c.setAttribute("stroke", "currentColor");
+      c.setAttribute("stroke-width", "2.2");
+      if (fill) c.setAttribute("fill", "currentColor");
       svg.appendChild(c);
     };
 
     switch (kind) {
       case "listening":
         addCircle(12, 12, 8);
-        addCircle(12, 12, 3, { fill: "currentColor" });
+        addCircle(12, 12, 3, true);
         break;
       case "processing":
         addPath("M12 3a9 9 0 1 0 9 9");
@@ -274,13 +308,24 @@
         addCircle(12, 12, 9);
         addPath("M15 9l-6 6M9 9l6 6");
         break;
-      case "idle":
       default:
         addCircle(12, 12, 9);
         addPath("M12 8v4l2.5 2.5");
         break;
     }
     return svg;
+  }
+
+  function updateTelemetryLine(stateName) {
+    const langName = state.languagePair === "te-en" ? "Telugu-English" : "Hindi-English";
+    const meta = STATE_META[stateName] || STATE_META.idle;
+    if (telemetryStatusText) {
+      telemetryStatusText.textContent = `${langName} · ${meta.label}`;
+    }
+    if (timelineCursor && !state.isRecording) {
+      timelineCursor.style.left = "4%";
+      timelineCursor.textContent = meta.heroDot;
+    }
   }
 
   function setCardState(stateName, customDescription) {
@@ -291,17 +336,24 @@
     for (const key of Object.keys(STATE_META)) {
       resultCard.classList.remove(`state-${key}`);
       if (voiceStage) voiceStage.classList.remove(`state-${key}`);
+      if (statusHeroCard) statusHeroCard.classList.remove(`state-${key}`);
     }
     resultCard.classList.add(`state-${safeState}`);
     if (voiceStage) voiceStage.classList.add(`state-${safeState}`);
+    if (statusHeroCard) statusHeroCard.classList.add(`state-${safeState}`);
 
     stateIcon.replaceChildren(createSvgIcon(meta.icon));
     stateLabel.textContent = meta.label;
     stateDescription.textContent = customDescription || meta.description;
-    if (stageSubtitle) stageSubtitle.textContent = meta.stageSubtitle;
-    if (!state.isRecording) {
-      micBtnLabel.textContent = meta.micLabel;
+    if (heroIntentDisplay) {
+      heroIntentDisplay.textContent =
+        state.lastValidResponse && state.lastValidResponse.scores && typeof state.lastValidResponse.scores.top1 === "number" && safeState !== "idle" && safeState !== "listening" && safeState !== "processing"
+          ? state.lastValidResponse.scores.top1.toFixed(2)
+          : meta.heroDot;
     }
+    if (stageSubtitle) stageSubtitle.textContent = meta.stageSubtitle;
+    if (!state.isRecording) micBtnLabel.textContent = meta.micLabel;
+    updateTelemetryLine(safeState);
 
     if (window.BhashaVisuals && typeof window.BhashaVisuals.setMode === "function") {
       window.BhashaVisuals.setMode(safeState);
@@ -324,43 +376,34 @@
     state.inFlight = busy;
     micBtn.disabled = busy;
     uploadBtn.disabled = busy;
+    uploadTileBtn.disabled = busy;
+    liveVoiceTileBtn.disabled = busy;
     uploadInput.disabled = busy;
     textSubmitBtn.disabled = busy;
     simulateBtn.disabled = busy;
     reloadExamplesBtn.disabled = busy;
     cancelRequestBtn.classList.toggle("is-hidden", !busy);
 
-    for (const btn of langButtons) {
-      btn.disabled = busy || state.isRecording;
-    }
-    for (const btn of examplesGrid.querySelectorAll(".example-btn")) {
-      btn.disabled = busy || state.isRecording;
-    }
+    for (const btn of langButtons) btn.disabled = busy || state.isRecording;
+    for (const btn of examplesGrid.querySelectorAll(".example-btn")) btn.disabled = busy || state.isRecording;
   }
 
   function setRecordingControls(recording) {
     state.isRecording = recording;
     micBtn.classList.toggle("is-listening", recording);
-    micBtn.setAttribute(
-      "aria-label",
-      recording ? "Stop voice recording and send" : "Start voice recording"
-    );
+    liveVoiceTileBtn.classList.toggle("is-listening", recording);
+    if (liveVoiceTileSub) liveVoiceTileSub.textContent = recording ? "Listening…" : "Tap to speak";
+    micBtn.setAttribute("aria-label", recording ? "Stop voice recording and send" : "Start voice recording");
     micBtnLabel.textContent = recording ? "Tap to Stop" : STATE_META[resultCard.dataset.state || "idle"].micLabel;
     stopBtn.disabled = !recording;
     cancelRecordBtn.classList.toggle("is-hidden", !recording);
     uploadBtn.disabled = recording || state.inFlight;
+    uploadTileBtn.disabled = recording || state.inFlight;
     textSubmitBtn.disabled = recording || state.inFlight;
-    timerDisplay.classList.toggle("is-listening", recording);
-    if (!recording) {
-      timerDisplay.classList.remove("is-warning");
-    }
+    timerDisplay.classList.toggle("is-warning", false);
 
-    for (const btn of langButtons) {
-      btn.disabled = recording || state.inFlight;
-    }
-    for (const btn of examplesGrid.querySelectorAll(".example-btn")) {
-      btn.disabled = recording || state.inFlight;
-    }
+    for (const btn of langButtons) btn.disabled = recording || state.inFlight;
+    for (const btn of examplesGrid.querySelectorAll(".example-btn")) btn.disabled = recording || state.inFlight;
   }
 
   function updateContextBanner() {
@@ -370,9 +413,7 @@
       return;
     }
     const intentText = state.pendingContext.prior_intent || "previous request";
-    const slotText = state.pendingContext.awaiting_slot
-      ? ` — awaiting "${state.pendingContext.awaiting_slot}"`
-      : "";
+    const slotText = state.pendingContext.awaiting_slot ? ` — awaiting "${state.pendingContext.awaiting_slot}"` : "";
     clarifyContextDesc.textContent = `Continuing ${intentText}${slotText}. Speak, upload, or type your reply.`;
     clarifyContextBanner.classList.remove("is-hidden");
   }
@@ -380,11 +421,7 @@
   function armClarificationContext() {
     if (!state.lastValidResponse) return null;
     const resp = state.lastValidResponse;
-    const awaiting =
-      Array.isArray(resp.missing_slots) && resp.missing_slots.length > 0
-        ? resp.missing_slots[0]
-        : null;
-
+    const awaiting = Array.isArray(resp.missing_slots) && resp.missing_slots.length > 0 ? resp.missing_slots[0] : null;
     state.pendingContext = {
       prior_intent: resp.intent || null,
       prior_slots: { ...state.editedSlots },
@@ -405,22 +442,27 @@
     state.lastRequest = null;
     state.editedSlots = {};
     state.selectedExampleId = null;
+    state.activeIntentQuick = null;
     state.turnCount = 0;
+    if (kpiTurns) kpiTurns.textContent = "00";
+    if (kpiLatency) kpiLatency.textContent = "—";
+    if (metricTop1) metricTop1.textContent = "—";
     updateContextBanner();
     setErrorBanner("");
     updateSelectedExampleHighlight();
+    for (const item of railNavItems) item.classList.remove("is-active");
 
     meaningStrip.replaceChildren();
     const placeholder = document.createElement("span");
     placeholder.className = "meaning-placeholder";
-    placeholder.textContent =
-      "Speak, upload audio, or enter text to inspect highlighted action, slot, and negation spans.";
+    placeholder.textContent = "Speak, upload audio, or type below to see highlighted action, slot, and negation spans.";
     meaningStrip.appendChild(placeholder);
 
     intentBadge.classList.add("is-hidden");
     intentBadge.textContent = "";
     clarifyPanel.classList.add("is-hidden");
     slotsSection.classList.add("is-hidden");
+    if (slotsEmptyHint) slotsEmptyHint.classList.remove("is-hidden");
     slotsGrid.replaceChildren();
     idReadbackBox.classList.add("is-hidden");
     idReadbackList.replaceChildren();
@@ -437,20 +479,13 @@
     const missing = [];
     for (const key of spec.required || []) {
       const val = slotMap[key];
-      if (val === undefined || val === null || String(val).trim() === "") {
-        missing.push(key);
-      }
+      if (val === undefined || val === null || String(val).trim() === "") missing.push(key);
     }
     if (spec.requiredAnyOf && spec.requiredAnyOf.length > 0) {
       const satisfied = spec.requiredAnyOf.some((group) =>
-        group.every((k) => {
-          const val = slotMap[k];
-          return val !== undefined && val !== null && String(val).trim() !== "";
-        })
+        group.every((k) => slotMap[k] !== undefined && slotMap[k] !== null && String(slotMap[k]).trim() !== "")
       );
-      if (!satisfied) {
-        missing.push(spec.requiredAnyOf[0][0]);
-      }
+      if (!satisfied) missing.push(spec.requiredAnyOf[0][0]);
     }
     return missing;
   }
@@ -464,7 +499,6 @@
 
   /**
    * Render transcript into #meaningStrip strictly using createTextNode / textContent.
-   * Never uses innerHTML.
    */
   function renderMeaningStrip(transcript, evidence) {
     meaningStrip.replaceChildren();
@@ -479,8 +513,6 @@
 
     const len = transcript.length;
     const rawItems = Array.isArray(evidence) ? evidence : [];
-
-    // Prioritize negated_action > action > slot, then longest span, then earliest start.
     const prioritized = rawItems
       .map((item) => ({
         type: String(item.type || ""),
@@ -488,18 +520,11 @@
         end: Math.max(0, Math.min(len, Number(item.end) || 0)),
       }))
       .filter((item) => item.end > item.start)
-      .sort(
-        (a, b) =>
-          spanPriority(b.type) - spanPriority(a.type) ||
-          (b.end - b.start) - (a.end - a.start) ||
-          a.start - b.start
-      );
+      .sort((a, b) => spanPriority(b.type) - spanPriority(a.type) || (b.end - b.start) - (a.end - a.start) || a.start - b.start);
 
-    // Keep non-overlapping highest-priority spans, then sort left-to-right.
     const chosen = [];
     for (const cand of prioritized) {
-      const overlaps = chosen.some((k) => !(cand.end <= k.start || cand.start >= k.end));
-      if (!overlaps) chosen.push(cand);
+      if (!chosen.some((k) => !(cand.end <= k.start || cand.start >= k.end))) chosen.push(cand);
     }
     chosen.sort((a, b) => a.start - b.start);
 
@@ -509,7 +534,6 @@
       if (span.start > pos) {
         meaningStrip.appendChild(document.createTextNode(transcript.slice(pos, span.start)));
       }
-
       const sliceText = transcript.slice(span.start, span.end);
       const delayStyle = `${Math.min(tokenIdx * 55, 320)}ms`;
 
@@ -517,15 +541,12 @@
         const wrap = document.createElement("span");
         wrap.className = "ev-token ev-negated-wrap";
         wrap.style.animationDelay = delayStyle;
-
         const struck = document.createElement("span");
         struck.className = "ev-negated-text";
         struck.textContent = sliceText;
-
         const tag = document.createElement("span");
         tag.className = "ev-negated-tag";
         tag.textContent = "not requested";
-
         wrap.appendChild(struck);
         wrap.appendChild(tag);
         meaningStrip.appendChild(wrap);
@@ -548,13 +569,10 @@
       } else {
         meaningStrip.appendChild(document.createTextNode(sliceText));
       }
-
       pos = span.end;
     }
 
-    if (pos < len) {
-      meaningStrip.appendChild(document.createTextNode(transcript.slice(pos)));
-    }
+    if (pos < len) meaningStrip.appendChild(document.createTextNode(transcript.slice(pos)));
   }
 
   function renderIdReadback(slots, visible) {
@@ -563,15 +581,11 @@
       idReadbackBox.classList.add("is-hidden");
       return;
     }
-
     const entries = [];
     for (const key of ID_SLOT_KEYS) {
       const val = slots[key];
-      if (val !== undefined && val !== null && String(val).trim() !== "") {
-        entries.push([key, String(val).trim()]);
-      }
+      if (val !== undefined && val !== null && String(val).trim() !== "") entries.push([key, String(val).trim()]);
     }
-
     if (entries.length === 0) {
       idReadbackBox.classList.add("is-hidden");
       return;
@@ -580,11 +594,9 @@
     for (const [key, val] of entries) {
       const row = document.createElement("div");
       row.className = "id-readback-item";
-
       const name = document.createElement("span");
       name.className = "slot-key";
       name.textContent = `${key}:`;
-
       const tiles = document.createElement("div");
       tiles.className = "digit-tiles";
       tiles.setAttribute("aria-label", `${key} digits ${val.split("").join(" ")}`);
@@ -601,20 +613,16 @@
         tile.textContent = ch;
         tiles.appendChild(tile);
       }
-
       row.appendChild(name);
       row.appendChild(tiles);
       idReadbackList.appendChild(row);
     }
-
     idReadbackBox.classList.remove("is-hidden");
   }
 
   function syncSlotActions() {
     const resp = state.lastValidResponse;
-    if (!resp || !resp.intent || resp.intent === "UNKNOWN") {
-      return;
-    }
+    if (!resp || !resp.intent || resp.intent === "UNKNOWN") return;
     const spec = INTENT_SCHEMA[resp.intent];
     if (!spec) return;
 
@@ -641,33 +649,29 @@
     const missingList = Array.isArray(missingSlots) ? missingSlots : [];
 
     const keys = [];
-    for (const k of Object.keys(slotMap)) {
-      if (!keys.includes(k)) keys.push(k);
-    }
-    for (const k of missingList) {
-      if (!keys.includes(k)) keys.push(k);
-    }
+    for (const k of Object.keys(slotMap)) if (!keys.includes(k)) keys.push(k);
+    for (const k of missingList) if (!keys.includes(k)) keys.push(k);
 
     if (keys.length === 0) {
       slotsSection.classList.add("is-hidden");
+      if (slotsEmptyHint) slotsEmptyHint.classList.remove("is-hidden");
       renderIdReadback({}, false);
       return;
     }
 
+    if (slotsEmptyHint) slotsEmptyHint.classList.add("is-hidden");
     keys.forEach((key, idx) => {
       const rawVal = slotMap[key];
       const strVal = rawVal === undefined || rawVal === null ? "" : String(rawVal);
       state.editedSlots[key] = strVal;
 
       const isMissing = missingList.includes(key) && strVal === "";
-
       const chip = document.createElement("div");
       chip.className = isMissing ? "slot-chip is-missing" : "slot-chip";
-      chip.style.animationDelay = `${Math.min(idx * 60, 240)}ms`;
+      chip.style.animationDelay = `${Math.min(idx * 55, 220)}ms`;
 
       const labelRow = document.createElement("div");
       labelRow.className = "slot-label-row";
-
       const label = document.createElement("label");
       label.className = "slot-key";
       const inputId = `slot-input-${key}`;
@@ -680,7 +684,6 @@
       missingTag.textContent = "missing";
       if (!isMissing) missingTag.classList.add("is-hidden");
       labelRow.appendChild(missingTag);
-
       chip.appendChild(labelRow);
 
       let control;
@@ -688,16 +691,12 @@
         control = document.createElement("select");
         control.className = "slot-select";
         control.id = inputId;
-
         const blankOpt = document.createElement("option");
         blankOpt.value = "";
         blankOpt.textContent = `Select ${key}…`;
         control.appendChild(blankOpt);
-
         const options = [...SLOT_ENUMS[key]];
-        if (strVal && !options.includes(strVal)) {
-          options.push(strVal);
-        }
+        if (strVal && !options.includes(strVal)) options.push(strVal);
         for (const optVal of options) {
           const opt = document.createElement("option");
           opt.value = optVal;
@@ -711,13 +710,8 @@
         control.className = "slot-input";
         control.id = inputId;
         control.value = strVal;
-        if (key === "date") {
-          control.placeholder = "YYYY-MM-DD";
-        } else if (ID_SLOT_KEYS.has(key)) {
-          control.placeholder = "Preserve leading zeros";
-        } else {
-          control.placeholder = `Enter ${key}`;
-        }
+        control.placeholder =
+          key === "date" ? "YYYY-MM-DD" : ID_SLOT_KEYS.has(key) ? "Preserve leading zeros" : `Enter ${key}`;
       }
 
       const handleEdit = () => {
@@ -732,7 +726,6 @@
 
       control.addEventListener("input", handleEdit);
       control.addEventListener("change", handleEdit);
-
       chip.appendChild(control);
       slotsGrid.appendChild(chip);
     });
@@ -746,44 +739,33 @@
     rawJsonPre.textContent = JSON.stringify(response, null, 2);
 
     const timings = (response && response.timings_ms) || {};
-    const formatMs = (v) =>
-      typeof v === "number" && Number.isFinite(v) ? `${v.toFixed(1)} ms` : "—";
-
-    const stopStr =
-      typeof stopToRenderMs === "number" && Number.isFinite(stopToRenderMs)
-        ? `${stopToRenderMs.toFixed(0)} ms`
-        : "—";
+    const fmt = (v) => (typeof v === "number" && Number.isFinite(v) ? `${v.toFixed(0)} ms` : "—");
+    const stopStr = typeof stopToRenderMs === "number" && Number.isFinite(stopToRenderMs) ? `${stopToRenderMs.toFixed(0)} ms` : "—";
 
     metricStopToRender.textContent = stopStr;
-    metricServerTotal.textContent = formatMs(timings.total);
+    metricServerTotal.textContent = typeof timings.total === "number" ? `${timings.total.toFixed(0)}ms` : "—";
+    if (kpiLatency) {
+      kpiLatency.textContent = typeof timings.nlu === "number" ? String(Math.round(timings.nlu)) : "—";
+    }
 
     const asrParts = [];
     if (typeof timings.asr === "number") asrParts.push(`ASR ${timings.asr.toFixed(1)} ms`);
     if (typeof timings.decode === "number") asrParts.push(`Dec ${timings.decode.toFixed(1)} ms`);
     metricAsrDecode.textContent = asrParts.length > 0 ? asrParts.join(" · ") : "—";
-    metricNlu.textContent = formatMs(timings.nlu);
+    metricNlu.textContent = `NLU ${fmt(timings.nlu)}`;
 
     const scores = (response && response.scores) || {};
-    const top1Str =
-      typeof scores.top1 === "number" && Number.isFinite(scores.top1)
-        ? scores.top1.toFixed(3)
-        : "—";
-    const marginStr =
-      typeof scores.margin === "number" && Number.isFinite(scores.margin)
-        ? scores.margin.toFixed(3)
-        : "—";
-    // Never label scores.top1 as "confidence %"
-    metricScores.textContent = `${top1Str} / ${marginStr}`;
+    const top1Str = typeof scores.top1 === "number" && Number.isFinite(scores.top1) ? scores.top1.toFixed(2) : "—";
+    const marginStr = typeof scores.margin === "number" && Number.isFinite(scores.margin) ? scores.margin.toFixed(2) : "—";
+    if (metricTop1) metricTop1.textContent = top1Str;
+    metricScores.textContent = `Margin ${marginStr}`;
 
     const models = (response && response.models) || {};
     const modelParts = [models.asr, models.intent].filter(Boolean);
     metricModels.textContent = modelParts.length > 0 ? modelParts.join(" · ") : "—";
+    if (calloutModel && models.intent) calloutModel.textContent = models.intent;
 
-    const summaryParts = [];
-    if (stopStr !== "—") summaryParts.push(`Browser ${stopStr}`);
-    if (typeof timings.total === "number") summaryParts.push(`Server ${timings.total.toFixed(0)} ms`);
-    latencySummary.textContent =
-      summaryParts.length > 0 ? summaryParts.join(" · ") : "Timings recorded";
+    latencySummary.textContent = typeof timings.total === "number" ? `Total ${timings.total.toFixed(0)} ms · Browser ${stopStr}` : "Timings recorded";
   }
 
   function renderPredictResponse(response, startPerf) {
@@ -791,18 +773,12 @@
 
     if (status === "error") {
       const errCode = response.error && response.error.code ? response.error.code : "ERROR";
-      const errMsg =
-        response.error && response.error.message
-          ? response.error.message
-          : "The backend returned an error.";
+      const errMsg = response.error && response.error.message ? response.error.message : "The backend returned an error.";
       renderTechnicalDetails(response, performance.now() - startPerf);
 
       if (state.lastValidResponse) {
         setCardState(state.lastValidResponse.status || "ready");
-        setErrorBanner(
-          `${errCode}: ${errMsg} (Showing last valid result below.)`,
-          true
-        );
+        setErrorBanner(`${errCode}: ${errMsg} (Showing last valid result below.)`, true);
         return;
       }
 
@@ -811,6 +787,7 @@
       intentBadge.classList.add("is-hidden");
       clarifyPanel.classList.add("is-hidden");
       slotsSection.classList.add("is-hidden");
+      if (slotsEmptyHint) slotsEmptyHint.classList.remove("is-hidden");
       idReadbackBox.classList.add("is-hidden");
       simulateBar.classList.add("is-hidden");
       receiptBox.classList.add("is-hidden");
@@ -821,10 +798,10 @@
     state.lastValidResponse = response;
     state.editedSlots = {};
     state.turnCount += 1;
+    if (kpiTurns) kpiTurns.textContent = String(state.turnCount).padStart(2, "0");
 
     state.pendingContext = null;
     updateContextBanner();
-
     renderMeaningStrip(response.transcript, response.evidence);
 
     if (response.intent) {
@@ -840,14 +817,12 @@
     renderSlots(response.slots, response.missing_slots, status);
 
     if (status === "clarify") {
-      clarifyQuestionText.textContent =
-        response.clarification_question || "Please provide the missing information.";
+      clarifyQuestionText.textContent = response.clarification_question || "Please provide the missing information.";
       clarifyPanel.classList.remove("is-hidden");
       simulateBar.classList.add("is-hidden");
     } else if (status === "confirm" || status === "ready") {
       clarifyPanel.classList.add("is-hidden");
-      simulateBtn.textContent =
-        status === "confirm" ? "Confirm (Simulated)" : "Run Simulated Lookup";
+      simulateBtn.textContent = status === "confirm" ? "Confirm (Simulated)" : "Run Simulated Lookup";
       simulateBar.classList.remove("is-hidden");
     } else {
       clarifyPanel.classList.add("is-hidden");
@@ -855,9 +830,7 @@
     }
 
     setCardState(status);
-
-    const stopToRenderMs = performance.now() - startPerf;
-    renderTechnicalDetails(response, stopToRenderMs);
+    renderTechnicalDetails(response, performance.now() - startPerf);
   }
 
   async function submitTextPrediction(text, opts = {}) {
@@ -873,16 +846,9 @@
     setInFlight(true);
     setCardState("processing", "Analyzing text input…");
 
-    const payload = {
-      text: trimmed,
-      language_pair: state.languagePair,
-    };
-    if (opts.referenceDate) {
-      payload.reference_date = opts.referenceDate;
-    }
-    if (state.pendingContext) {
-      payload.context = state.pendingContext;
-    }
+    const payload = { text: trimmed, language_pair: state.languagePair };
+    if (opts.referenceDate) payload.reference_date = opts.referenceDate;
+    if (state.pendingContext) payload.context = state.pendingContext;
 
     try {
       const res = await fetch("/api/predict-text", {
@@ -891,38 +857,22 @@
         body: JSON.stringify(payload),
         signal: controller.signal,
       });
-
       if (!res.ok) {
         let detail = `HTTP ${res.status}`;
-        try {
-          detail = extractErrorDetail(await res.json(), detail);
-        } catch (_) {
-          // ignore parse failure
-        }
+        try { detail = extractErrorDetail(await res.json(), detail); } catch (_) { /* ignore */ }
         throw new Error(detail);
       }
-
-      const data = await res.json();
-      renderPredictResponse(data, startPerf);
+      renderPredictResponse(await res.json(), startPerf);
     } catch (err) {
       if (err && err.name === "AbortError") {
-        setCardState(
-          state.lastValidResponse ? state.lastValidResponse.status : "idle",
-          "Request cancelled."
-        );
+        setCardState(state.lastValidResponse ? state.lastValidResponse.status : "idle", "Request cancelled.");
         return;
       }
       const msg = err && err.message ? err.message : "Network error during text prediction.";
       setErrorBanner(`Request failed: ${msg}`, true);
-      if (state.lastValidResponse) {
-        setCardState(state.lastValidResponse.status || "ready");
-      } else {
-        setCardState("error", msg);
-      }
+      setCardState(state.lastValidResponse ? state.lastValidResponse.status : "error", msg);
     } finally {
-      if (state.activeController === controller) {
-        state.activeController = null;
-      }
+      if (state.activeController === controller) state.activeController = null;
       setInFlight(false);
     }
   }
@@ -932,9 +882,7 @@
 
     if (blobOrFile.size > MAX_UPLOAD_BYTES) {
       setErrorBanner("INVALID_AUDIO: Audio file exceeds the 5 MB limit.", false);
-      if (!state.lastValidResponse) {
-        setCardState("error", "Selected file is larger than 5 MB.");
-      }
+      if (!state.lastValidResponse) setCardState("error", "Selected file is larger than 5 MB.");
       return;
     }
 
@@ -955,57 +903,32 @@
     formData.append("audio", blobOrFile, filename);
     formData.append("language_pair", state.languagePair);
     formData.append("input_type", inputType);
-    if (state.pendingContext) {
-      formData.append("context", JSON.stringify(state.pendingContext));
-    }
+    if (state.pendingContext) formData.append("context", JSON.stringify(state.pendingContext));
 
     try {
-      const res = await fetch("/api/predict", {
-        method: "POST",
-        body: formData,
-        signal: controller.signal,
-      });
-
+      const res = await fetch("/api/predict", { method: "POST", body: formData, signal: controller.signal });
       if (!res.ok) {
         let detail = `HTTP ${res.status}`;
-        try {
-          detail = extractErrorDetail(await res.json(), detail);
-        } catch (_) {
-          // ignore parse failure
-        }
+        try { detail = extractErrorDetail(await res.json(), detail); } catch (_) { /* ignore */ }
         throw new Error(detail);
       }
-
-      const data = await res.json();
-      renderPredictResponse(data, startPerf);
+      renderPredictResponse(await res.json(), startPerf);
     } catch (err) {
       if (err && err.name === "AbortError") {
-        setCardState(
-          state.lastValidResponse ? state.lastValidResponse.status : "idle",
-          "Audio request cancelled."
-        );
+        setCardState(state.lastValidResponse ? state.lastValidResponse.status : "idle", "Audio request cancelled.");
         return;
       }
       const msg = err && err.message ? err.message : "Network error during audio prediction.";
       setErrorBanner(`Audio request failed: ${msg}`, true);
-      if (state.lastValidResponse) {
-        setCardState(state.lastValidResponse.status || "ready");
-      } else {
-        setCardState("error", msg);
-      }
+      setCardState(state.lastValidResponse ? state.lastValidResponse.status : "error", msg);
     } finally {
-      if (state.activeController === controller) {
-        state.activeController = null;
-      }
+      if (state.activeController === controller) state.activeController = null;
       setInFlight(false);
     }
   }
 
   async function submitSimulation() {
-    if (state.inFlight || state.isRecording || !state.lastValidResponse || !state.lastValidResponse.intent) {
-      return;
-    }
-
+    if (state.inFlight || state.isRecording || !state.lastValidResponse || !state.lastValidResponse.intent) return;
     const controller = new AbortController();
     state.activeController = controller;
     setErrorBanner("");
@@ -1013,57 +936,41 @@
 
     const cleanedSlots = {};
     for (const [k, v] of Object.entries(state.editedSlots)) {
-      if (v !== undefined && v !== null && String(v).trim() !== "") {
-        cleanedSlots[k] = String(v).trim();
-      }
+      if (v !== undefined && v !== null && String(v).trim() !== "") cleanedSlots[k] = String(v).trim();
     }
-
-    const payload = {
-      intent: state.lastValidResponse.intent,
-      slots: cleanedSlots,
-      confirmed: true,
-      language_pair: state.languagePair,
-    };
 
     try {
       const res = await fetch("/api/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          intent: state.lastValidResponse.intent,
+          slots: cleanedSlots,
+          confirmed: true,
+          language_pair: state.languagePair,
+        }),
         signal: controller.signal,
       });
-
       if (!res.ok) {
         let detail = `HTTP ${res.status}`;
-        try {
-          detail = extractErrorDetail(await res.json(), detail);
-        } catch (_) {
-          // ignore
-        }
+        try { detail = extractErrorDetail(await res.json(), detail); } catch (_) { /* ignore */ }
         throw new Error(detail);
       }
-
       const data = await res.json();
       receiptId.textContent = `Receipt: ${data.receipt_id || "SIM-0000"}`;
       receiptSummary.textContent = data.summary || "Simulated action completed.";
       receiptDisclaimer.textContent =
-        data.disclaimer ||
-        "SIMULATED — Fictional public service action. No real payment or government API call occurred.";
+        data.disclaimer || "SIMULATED — Fictional public service action. No real payment or government API call occurred.";
 
       receiptBox.classList.remove("is-entering");
       receiptBox.classList.remove("is-hidden");
-      void receiptBox.offsetWidth; // trigger fresh completion animation
+      void receiptBox.offsetWidth;
       receiptBox.classList.add("is-entering");
     } catch (err) {
-      if (err && err.name === "AbortError") {
-        return;
-      }
-      const msg = err && err.message ? err.message : "Simulation request failed.";
-      setErrorBanner(`Simulation failed: ${msg}`, false);
+      if (err && err.name === "AbortError") return;
+      setErrorBanner(`Simulation failed: ${err && err.message ? err.message : "Request failed."}`, false);
     } finally {
-      if (state.activeController === controller) {
-        state.activeController = null;
-      }
+      if (state.activeController === controller) state.activeController = null;
       setInFlight(false);
     }
   }
@@ -1075,12 +982,18 @@
       const data = await res.json();
 
       healthPill.classList.remove("is-checking", "is-ok", "is-degraded", "is-offline");
+      if (calloutAsr) calloutAsr.textContent = data.asr_backend || "whisper";
+      if (calloutModel) calloutModel.textContent = data.intent_model_version || "—";
+      if (railModelSummary) {
+        railModelSummary.textContent = data.intent_model_version || data.asr_model || "BhashaIntent";
+      }
+
       if (data.status === "ok" && data.ready) {
         healthPill.classList.add("is-ok");
-        healthText.textContent = `Ready (${data.asr_backend || "ASR"} · ${data.device || "cpu"})`;
+        healthText.textContent = `Ready · ${data.asr_backend || "asr"} · ${data.intent_model_version || "nlu"}`;
       } else {
         healthPill.classList.add("is-degraded");
-        healthText.textContent = `Degraded (${data.asr_backend || "ASR"} · not ready)`;
+        healthText.textContent = `Degraded · ${data.asr_backend || "asr"}`;
       }
     } catch (_) {
       healthPill.classList.remove("is-checking", "is-ok", "is-degraded");
@@ -1097,7 +1010,7 @@
 
   function renderExamples() {
     examplesGrid.replaceChildren();
-    const filtered =
+    let filtered =
       state.exampleFilter === "all"
         ? state.examples
         : state.examples.filter((item) => item.language_pair === state.exampleFilter);
@@ -1113,9 +1026,7 @@
     for (const item of filtered) {
       const text = item.text || item.transcript || "";
       if (!text) continue;
-
       const lang = item.language_pair === "te-en" ? "te-en" : "hi-en";
-      const isRecorded = Boolean(item.audio) || item.input_type === "audio";
 
       const btn = document.createElement("button");
       btn.type = "button";
@@ -1125,15 +1036,12 @@
 
       const meta = document.createElement("div");
       meta.className = "example-meta";
-
       const badge = document.createElement("span");
       badge.className = "example-badge";
-      badge.textContent = isRecorded ? "Recorded example" : "Text example";
-
+      badge.textContent = "Text example";
       const langTag = document.createElement("span");
       langTag.className = "example-lang";
       langTag.textContent = lang;
-
       meta.appendChild(badge);
       meta.appendChild(langTag);
 
@@ -1143,7 +1051,6 @@
 
       btn.appendChild(meta);
       btn.appendChild(body);
-
       btn.addEventListener("click", () => {
         state.pendingContext = null;
         updateContextBanner();
@@ -1156,26 +1063,15 @@
 
       examplesGrid.appendChild(btn);
     }
-
     updateSelectedExampleHighlight();
   }
 
   async function fetchExamples() {
-    examplesGrid.replaceChildren();
-    const loading = document.createElement("p");
-    loading.className = "examples-empty";
-    loading.textContent = "Loading examples from backend…";
-    examplesGrid.appendChild(loading);
-
     try {
       const res = await fetch("/api/examples");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      state.examples = Array.isArray(data)
-        ? data
-        : Array.isArray(data.examples)
-          ? data.examples
-          : [];
+      state.examples = Array.isArray(data) ? data : Array.isArray(data.examples) ? data.examples : [];
       renderExamples();
     } catch (_) {
       examplesGrid.replaceChildren();
@@ -1195,6 +1091,49 @@
       btn.setAttribute("aria-pressed", active ? "true" : "false");
     }
     textInput.placeholder = LANG_PLACEHOLDERS[lang] || LANG_PLACEHOLDERS["hi-en"];
+    if (calloutLang) calloutLang.textContent = lang;
+    updateTelemetryLine(resultCard.dataset.state || "idle");
+  }
+
+  // Quick intent rail items jump to a matching sample if available
+  const INTENT_STARTERS = {
+    PAY_BILL: { "hi-en": "Water bill pay karna hai consumer number 004521", "te-en": "Na water bill pay cheyyi consumer number 004521" },
+    CHECK_BILL: { "hi-en": "Mera bijli bill check karo", "te-en": "Na electricity bill amount check cheyyi" },
+    REGISTER_COMPLAINT: { "hi-en": "Madhapur mein subah se paani nahi aa raha hai, complaint register karo", "te-en": "Tolichowki lo current ravatledu complaint pettandi" },
+    BOOK_APPOINTMENT: { "hi-en": "Tuesday ko electricity appointment book karo", "te-en": "Friday ki water office appointment book cheyyi" },
+    CANCEL_APPOINTMENT: { "hi-en": "Mera appointment APT-009 cancel karo", "te-en": "Na appointment APT-009 cancel cheyyi" },
+    CHECK_APPLICATION_STATUS: { "hi-en": "Mera application APP-0042 status check karo", "te-en": "నా application APP-0042 status check చెయ్యి" },
+    FIND_OFFICE: { "hi-en": "Nearest water service office kahan hai?", "te-en": "Nearest water service office ekkada undi?" },
+    HELP: { "hi-en": "Tum kya kya kar sakte ho? Help chahiye", "te-en": "Em services support chestaru? Help cheppandi" },
+  };
+
+  for (const item of railNavItems) {
+    item.addEventListener("click", () => {
+      if (state.inFlight || state.isRecording) return;
+      const intentKey = item.dataset.intentQuick;
+      state.activeIntentQuick = intentKey;
+      for (const n of railNavItems) n.classList.toggle("is-active", n === item);
+      const starter = INTENT_STARTERS[intentKey] && INTENT_STARTERS[intentKey][state.languagePair];
+      if (starter) {
+        textInput.value = starter;
+        submitTextPrediction(starter);
+      }
+    });
+  }
+
+  for (const tab of railTabs) {
+    tab.addEventListener("click", () => {
+      for (const t of railTabs) {
+        const active = t === tab;
+        t.classList.toggle("is-active", active);
+        t.setAttribute("aria-selected", active ? "true" : "false");
+      }
+      if (tab.dataset.navView === "examples" && examplesSection) {
+        examplesSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    });
   }
 
   // Initialize Recorder
@@ -1202,13 +1141,17 @@
     onTick(formatted, elapsedSec, progress) {
       timerDisplay.textContent = formatted;
       timerDisplay.classList.toggle("is-warning", elapsedSec >= 16);
+      if (timelineCursor) {
+        const pct = Math.max(4, Math.min(88, 4 + progress * 84));
+        timelineCursor.style.left = `${pct.toFixed(1)}%`;
+        timelineCursor.textContent = `${String(Math.floor(elapsedSec)).padStart(2, "0")}s`;
+      }
       if (window.BhashaVisuals && typeof window.BhashaVisuals.setProgress === "function") {
         window.BhashaVisuals.setProgress(progress);
       }
     },
     onStateChange(recording, analyser) {
       setRecordingControls(recording);
-
       if (recording) {
         micAlert.classList.add("is-hidden");
         setErrorBanner("");
@@ -1229,23 +1172,15 @@
     },
     onCancel() {
       timerDisplay.textContent = window.BhashaRecorder.formatTimer(0);
-      setCardState(
-        state.lastValidResponse ? state.lastValidResponse.status : "idle",
-        "Recording discarded."
-      );
+      setCardState(state.lastValidResponse ? state.lastValidResponse.status : "idle", "Recording discarded.");
     },
     onError(err) {
       timerDisplay.textContent = window.BhashaRecorder.formatTimer(0);
       const code = err && err.code ? String(err.code) : "";
-      if (code === "NO_DEVICE") {
-        micAlertTitle.textContent = "No microphone detected.";
-      } else if (code === "DEVICE_BUSY") {
-        micAlertTitle.textContent = "Microphone is busy in another app.";
-      } else if (code === "UNSUPPORTED") {
-        micAlertTitle.textContent = "Voice recording is not supported in this browser.";
-      } else {
-        micAlertTitle.textContent = "Microphone unavailable or permission denied.";
-      }
+      if (code === "NO_DEVICE") micAlertTitle.textContent = "No microphone detected.";
+      else if (code === "DEVICE_BUSY") micAlertTitle.textContent = "Microphone is busy.";
+      else if (code === "UNSUPPORTED") micAlertTitle.textContent = "Recording not supported.";
+      else micAlertTitle.textContent = "Microphone permission denied.";
       const msg = err && err.message ? err.message : "Microphone access denied or unavailable.";
       micAlertBody.textContent = msg;
       micAlert.classList.remove("is-hidden");
@@ -1254,7 +1189,7 @@
     },
   });
 
-  // Event Listeners
+  // Wire Controls
   for (const btn of langButtons) {
     btn.addEventListener("click", () => {
       if (state.isRecording || state.inFlight) return;
@@ -1274,71 +1209,45 @@
     });
   }
 
-  micBtn.addEventListener("click", () => {
+  const toggleMic = () => {
     if (state.inFlight) return;
-    if (state.isRecording) {
-      recorder.stop();
-    } else {
-      recorder.start();
-    }
-  });
+    if (state.isRecording) recorder.stop();
+    else recorder.start();
+  };
 
-  stopBtn.addEventListener("click", () => {
-    if (state.isRecording) {
-      recorder.stop();
-    }
-  });
+  micBtn.addEventListener("click", toggleMic);
+  liveVoiceTileBtn.addEventListener("click", toggleMic);
+  stopBtn.addEventListener("click", () => { if (state.isRecording) recorder.stop(); });
+  cancelRecordBtn.addEventListener("click", () => { if (state.isRecording || recorder.isStarting) recorder.cancel(); });
+  cancelRequestBtn.addEventListener("click", () => { if (state.activeController) state.activeController.abort(); });
 
-  cancelRecordBtn.addEventListener("click", () => {
-    if (state.isRecording || recorder.isStarting) {
-      recorder.cancel();
-    }
-  });
-
-  cancelRequestBtn.addEventListener("click", () => {
-    if (state.activeController) {
-      state.activeController.abort();
-    }
-  });
-
-  uploadBtn.addEventListener("click", () => {
-    if (state.inFlight || state.isRecording) return;
-    uploadInput.click();
-  });
+  uploadBtn.addEventListener("click", () => { if (!state.inFlight && !state.isRecording) uploadInput.click(); });
+  uploadTileBtn.addEventListener("click", () => { if (!state.inFlight && !state.isRecording) uploadInput.click(); });
+  alertUploadBtn.addEventListener("click", () => uploadInput.click());
+  alertTextBtn.addEventListener("click", () => textInput.focus());
+  dismissMicAlertBtn.addEventListener("click", () => micAlert.classList.add("is-hidden"));
 
   uploadInput.addEventListener("change", () => {
     const file = uploadInput.files && uploadInput.files[0];
     uploadInput.value = "";
-    if (!file) return;
-    submitAudioPrediction(file, "upload", performance.now());
+    if (file) submitAudioPrediction(file, "upload", performance.now());
   });
 
-  dismissMicAlertBtn.addEventListener("click", () => {
-    micAlert.classList.add("is-hidden");
-  });
-
-  alertUploadBtn.addEventListener("click", () => {
-    uploadInput.click();
-  });
-
-  alertTextBtn.addEventListener("click", () => {
+  clearTextBtn.addEventListener("click", () => {
+    textInput.value = "";
     textInput.focus();
   });
 
   retryLastBtn.addEventListener("click", () => {
     if (!state.lastRequest || state.inFlight || state.isRecording) return;
     if (state.lastRequest.type === "text") {
-      submitTextPrediction(state.lastRequest.text, {
-        referenceDate: state.lastRequest.referenceDate,
-      });
+      submitTextPrediction(state.lastRequest.text, { referenceDate: state.lastRequest.referenceDate });
     } else if (state.lastRequest.type === "audio") {
       submitAudioPrediction(state.lastRequest.blob, state.lastRequest.inputType, performance.now());
     }
   });
 
-  dismissErrorBtn.addEventListener("click", () => {
-    setErrorBanner("");
-  });
+  dismissErrorBtn.addEventListener("click", () => setErrorBanner(""));
 
   textFallbackForm.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1362,28 +1271,35 @@
     updateContextBanner();
   });
 
+  railAllIntentsBtn.addEventListener("click", () => {
+    for (const n of railNavItems) n.classList.remove("is-active");
+    examplesSection.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  railResetBtn.addEventListener("click", resetToIdle);
+  telemetryResetBtn.addEventListener("click", resetToIdle);
+  resetSessionBtn.addEventListener("click", resetToIdle);
+  openTechBtn.addEventListener("click", () => {
+    techDetails.open = true;
+    techDetails.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+
   simulateBtn.addEventListener("click", submitSimulation);
   cancelActionBtn.addEventListener("click", resetToIdle);
 
   copyJsonBtn.addEventListener("click", async () => {
-    const text = rawJsonPre.textContent || "{}";
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(rawJsonPre.textContent || "{}");
       copyJsonBtn.textContent = "Copied";
-      window.setTimeout(() => {
-        copyJsonBtn.textContent = "Copy JSON";
-      }, 1500);
+      window.setTimeout(() => { copyJsonBtn.textContent = "Copy"; }, 1500);
     } catch (_) {
-      copyJsonBtn.textContent = "Copy failed";
-      window.setTimeout(() => {
-        copyJsonBtn.textContent = "Copy JSON";
-      }, 1500);
+      copyJsonBtn.textContent = "Failed";
+      window.setTimeout(() => { copyJsonBtn.textContent = "Copy"; }, 1500);
     }
   });
 
   reloadExamplesBtn.addEventListener("click", fetchExamples);
 
-  // Initial Boot
+  // Boot
   setLanguagePair("hi-en");
   setCardState("idle");
   fetchHealth();

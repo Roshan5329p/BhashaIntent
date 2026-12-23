@@ -7,178 +7,276 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Doto:wght@500;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/web/styles.css" />
 </head>
 <body>
-  <canvas id="ambientCanvas" class="ambient-canvas" aria-hidden="true"></canvas>
-  <div id="pointerGlow" class="pointer-glow" aria-hidden="true"></div>
+  <div class="bento-frame">
+    <!-- Left Navigation Rail -->
+    <aside class="nav-rail" aria-label="Service navigation">
+      <div class="rail-brand">
+        <span class="wordmark">bhasha<span class="wordmark-dot">.</span></span>
+        <div class="rail-tabs" role="tablist" aria-label="Workspace view">
+          <button type="button" class="rail-tab is-active" data-nav-view="assistant" role="tab" aria-selected="true">Assistant</button>
+          <button type="button" class="rail-tab" data-nav-view="examples" role="tab" aria-selected="false">Examples</button>
+        </div>
+      </div>
 
-  <div class="app-shell">
-    <header class="site-header">
-      <div class="brand-block">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
-            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2" stroke-opacity="0.7" />
-            <path d="M9.5 16h2.7l2-5.5 3.1 11 2.2-5.5h3" stroke="#2DD4BF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      <div class="rail-filter-row">
+        <button type="button" id="railAllIntentsBtn" class="rail-all-pill">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.8" />
+            <rect x="14" y="4" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.8" />
+            <rect x="4" y="14" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.8" />
+            <rect x="14" y="14" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.8" />
           </svg>
-        </div>
-        <div>
-          <h1 class="brand-title">BhashaIntent</h1>
-          <p class="brand-subtitle">Meaning-safe Hindi-English &amp; Telugu-English voice assistant (Simulated)</p>
-        </div>
+          <span>All Intents</span>
+        </button>
+        <button type="button" id="railResetBtn" class="circle-icon-btn" aria-label="Reset session" title="Reset session">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
       </div>
 
-      <div class="header-controls">
-        <div class="segmented-control" role="group" aria-label="Language Pair">
-          <button
-            type="button"
-            class="seg-btn is-active"
-            data-lang="hi-en"
-            aria-pressed="true"
-          >
-            Hindi-English
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            data-lang="te-en"
-            aria-pressed="false"
-          >
-            Telugu-English
-          </button>
-        </div>
+      <nav class="rail-nav" aria-label="Supported public-service intents">
+        <button type="button" class="rail-nav-item" data-intent-quick="PAY_BILL">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <rect x="3" y="6" width="18" height="12" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+              <path d="M3 10h18" stroke="currentColor" stroke-width="1.7" />
+            </svg>
+            <span>Pay Bill</span>
+          </span>
+          <span class="pill-badge pill-rose">Confirm</span>
+        </button>
 
-        <div id="healthPill" class="health-pill is-checking" role="status" aria-live="polite">
-          <span class="health-dot" aria-hidden="true"></span>
-          <span id="healthText">Checking backend…</span>
+        <button type="button" class="rail-nav-item" data-intent-quick="CHECK_BILL">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <path d="M9 8h6M9 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>Check Bill</span>
+          </span>
+          <span class="pill-badge pill-gray">Ready</span>
+        </button>
+
+        <button type="button" class="rail-nav-item" data-intent-quick="REGISTER_COMPLAINT">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M12 4 3.5 19h17L12 4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <path d="M12 10v4M12 16.5h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>Complaints</span>
+          </span>
+          <span class="pill-badge pill-amber">Alert</span>
+        </button>
+
+        <button type="button" class="rail-nav-item" data-intent-quick="BOOK_APPOINTMENT">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <rect x="4" y="5" width="16" height="15" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+              <path d="M8 3v4M16 3v4M4 10h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>Appointments</span>
+          </span>
+          <span class="pill-badge pill-gray">Date</span>
+        </button>
+
+        <button type="button" class="rail-nav-item" data-intent-quick="CANCEL_APPOINTMENT">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7" />
+              <path d="M9.5 9.5l5 5M14.5 9.5l-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>Cancel Appt</span>
+          </span>
+          <span class="pill-badge pill-rose">Confirm</span>
+        </button>
+
+        <button type="button" class="rail-nav-item" data-intent-quick="CHECK_APPLICATION_STATUS">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7" />
+              <path d="m16 16 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>App Status</span>
+          </span>
+          <span class="pill-badge pill-gray">Track</span>
+        </button>
+
+        <button type="button" class="rail-nav-item" data-intent-quick="FIND_OFFICE">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M12 20s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <circle cx="12" cy="9" r="2.5" stroke="currentColor" stroke-width="1.7" />
+            </svg>
+            <span>Find Office</span>
+          </span>
+          <span class="pill-badge pill-gray">Near</span>
+        </button>
+
+        <button type="button" class="rail-nav-item" data-intent-quick="HELP">
+          <span class="rail-nav-left">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.7" />
+              <path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.8c0 1.4-2.2 1.8-2.2 3.2M12 16.5h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+            </svg>
+            <span>Help &amp; Guide</span>
+          </span>
+          <span class="pill-badge pill-gray">Info</span>
+        </button>
+      </nav>
+
+      <!-- Bottom Session Card (matches Shift Handover card in Figma) -->
+      <div class="session-handover-card">
+        <div class="handover-top">
+          <span class="pill-badge pill-lime">Simulated: Live</span>
+          <span class="handover-time">v1.0</span>
         </div>
+        <strong id="railModelSummary" class="handover-title">Loading model…</strong>
+        <p class="handover-desc">Ephemeral audio processing. No real payments or government API calls occur.</p>
+        <button type="button" id="openTechBtn" class="btn btn-outline btn-block">
+          <span>Open Tech JSON</span>
+          <span aria-hidden="true">↗</span>
+        </button>
       </div>
-    </header>
+    </aside>
 
-    <main class="main-grid">
-      <!-- Centerpiece Voice Stage -->
-      <section id="voiceStage" class="card voice-stage state-idle" aria-labelledby="voiceStageHeading">
-        <div class="section-head">
-          <div>
-            <h2 id="voiceStageHeading" class="section-title">Voice Assistant</h2>
-            <p id="stageSubtitle" class="stage-subtitle">Hold nothing — tap once to speak, tap again to send.</p>
+    <!-- Center Main Workspace -->
+    <main class="center-workspace">
+      <!-- Top Header & KPI Row -->
+      <header class="workspace-header">
+        <div class="workspace-header-left">
+          <div class="title-row">
+            <h1 class="page-title">BhashaIntent</h1>
+            <span class="inline-meta-pill">Public Services · Simulated</span>
           </div>
-          <span id="timerDisplay" class="timer-pill" aria-live="off">00:00 / 00:20</span>
+
+          <div class="kpi-strip" aria-label="Session overview">
+            <div class="kpi-item">
+              <span class="kpi-num">09</span>
+              <span class="pill-badge pill-lime">Intents</span>
+            </div>
+            <div class="kpi-item">
+              <span class="kpi-num">02</span>
+              <span class="kpi-label">Languages</span>
+            </div>
+            <div class="kpi-item">
+              <span id="kpiTurns" class="kpi-num">00</span>
+              <span class="kpi-label">Turns</span>
+            </div>
+            <div class="kpi-item">
+              <span id="kpiLatency" class="kpi-num">—</span>
+              <span class="pill-badge pill-rose">ms</span>
+            </div>
+          </div>
+
+          <div class="status-spark-bar">
+            <div id="healthPill" class="health-pill is-checking" role="status" aria-live="polite">
+              <span class="health-dot" aria-hidden="true"></span>
+              <span id="healthText">Checking backend…</span>
+            </div>
+
+            <svg class="sparkline-svg" viewBox="0 0 180 28" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="sparkGrad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="#84CC16" stop-opacity="0.2" />
+                  <stop offset="50%" stop-color="#22C55E" />
+                  <stop offset="100%" stop-color="#84CC16" />
+                </linearGradient>
+              </defs>
+              <path d="M2 20 C24 18, 36 10, 58 14 C80 18, 96 6, 120 11 C144 16, 160 8, 178 9" fill="none" stroke="url(#sparkGrad)" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+
+            <div class="segmented-control" role="group" aria-label="Language Pair">
+              <button type="button" class="seg-btn is-active" data-lang="hi-en" aria-pressed="true">Hindi-English</button>
+              <button type="button" class="seg-btn" data-lang="te-en" aria-pressed="false">Telugu-English</button>
+            </div>
+          </div>
         </div>
 
-        <div class="ring-stage">
-          <div id="micHalo" class="mic-halo" aria-hidden="true"></div>
-          <canvas
-            id="waveformCanvas"
-            class="waveform-canvas"
-            width="280"
-            height="280"
-            aria-hidden="true"
-          ></canvas>
+        <div class="quick-tiles">
+          <button type="button" id="uploadTileBtn" class="quick-tile tile-upload" aria-label="Upload audio file">
+            <div class="quick-tile-top">
+              <span class="quick-tile-title">Upload<br />Audio</span>
+              <span class="circle-plus" aria-hidden="true">+</span>
+            </div>
+            <div class="upload-mini-preview" aria-hidden="true">
+              <span class="mini-doc mini-doc-1">WAV</span>
+              <span class="mini-doc mini-doc-2">MP3</span>
+            </div>
+            <span class="quick-tile-sub">Max 5 MB · 20s</span>
+          </button>
 
-          <button
-            id="micBtn"
-            type="button"
-            class="mic-btn"
-            aria-label="Start voice recording"
-          >
-            <svg class="mic-icon" viewBox="0 0 24 24" width="38" height="38" fill="none" aria-hidden="true">
-              <rect x="9" y="2.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
-              <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-            <span id="micBtnLabel" class="mic-btn-label">Tap to Speak</span>
+          <button type="button" id="liveVoiceTileBtn" class="quick-tile tile-live-voice" aria-label="Toggle live microphone recording">
+            <div class="quick-tile-top">
+              <span class="quick-tile-title">Live Voice<br />Assistant</span>
+              <span class="circle-plus circle-plus-light" aria-hidden="true">+</span>
+            </div>
+            <div class="pink-rings" aria-hidden="true">
+              <span class="pink-ring pink-ring-1"></span>
+              <span class="pink-ring pink-ring-2"></span>
+              <span class="pink-core"></span>
+            </div>
+            <span id="liveVoiceTileSub" class="quick-tile-sub">Tap to speak</span>
           </button>
         </div>
+      </header>
 
-        <div class="voice-actions">
-          <button
-            id="stopBtn"
-            type="button"
-            class="btn btn-secondary"
-            disabled
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-              <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
-            </svg>
-            <span>Stop &amp; Send</span>
-          </button>
+      <!-- Row 1: 3 Hero Bento Cards -->
+      <section class="hero-row" aria-label="Live inference overview">
+        <!-- Hero 1: Lime-Emerald Status Card -->
+        <article id="statusHeroCard" class="bento-card hero-card-status state-idle">
+          <div class="hero-card-top">
+            <span class="hero-card-title">Understanding Score</span>
+            <div class="state-badge" id="stateBadge">
+              <span id="stateIcon" class="state-icon" aria-hidden="true"></span>
+              <span id="stateLabel" class="state-label">Ready</span>
+            </div>
+          </div>
+          <div class="hero-status-center">
+            <div id="heroIntentDisplay" class="hero-dot-value">IDLE</div>
+            <div id="intentBadge" class="intent-badge is-hidden"></div>
+          </div>
+          <div class="dot-histogram" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </article>
 
-          <button
-            id="cancelRecordBtn"
-            type="button"
-            class="btn btn-ghost is-hidden"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-            <span>Discard</span>
-          </button>
+        <!-- Hero 2: Slate-to-Coral Meaning Strip Card -->
+        <article class="bento-card hero-card-meaning">
+          <div class="hero-card-top">
+            <h2 id="meaningHeading" class="hero-card-title">Meaning Strip</h2>
+            <div class="legend-row" aria-label="Highlight legend">
+              <span class="legend-chip legend-action">Action</span>
+              <span class="legend-chip legend-slot">Slot</span>
+              <span class="legend-chip legend-negated">Not req</span>
+            </div>
+          </div>
+          <div id="meaningStrip" class="meaning-strip" aria-live="polite">
+            <span class="meaning-placeholder">Speak, upload audio, or type below to see highlighted action, slot, and negation spans.</span>
+          </div>
+          <svg class="ecg-deco" viewBox="0 0 260 32" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 18 L52 18 L66 8 L78 26 L90 12 L102 18 L154 18 L168 5 L182 28 L194 14 L206 18 L260 18" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </article>
 
-          <button
-            id="cancelRequestBtn"
-            type="button"
-            class="btn btn-ghost is-hidden"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-              <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
-            <span>Cancel Request</span>
-          </button>
-
-          <button
-            id="uploadBtn"
-            type="button"
-            class="btn btn-secondary"
-          >
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
-              <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-            <span>Upload Audio</span>
-          </button>
-          <input
-            id="uploadInput"
-            type="file"
-            accept=".wav,.webm,.mp3,.ogg,.m4a,audio/*"
-            hidden
-            tabindex="-1"
-          />
-        </div>
-
-        <div id="micAlert" class="inline-alert is-hidden" role="alert">
-          <div class="inline-alert-head">
-            <strong id="micAlertTitle">Microphone unavailable or permission denied.</strong>
-            <button id="dismissMicAlertBtn" type="button" class="btn btn-ghost btn-icon" aria-label="Dismiss microphone notice">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+        <!-- Hero 3: White Free-Form Text Input Card -->
+        <article class="bento-card hero-card-text">
+          <div class="hero-card-top">
+            <label for="textInput" class="hero-card-title hero-card-title-dark">Free-form Text</label>
+            <button type="button" id="clearTextBtn" class="circle-icon-btn circle-icon-sm" aria-label="Clear text input" title="Clear">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
                 <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
               </svg>
             </button>
           </div>
-          <span id="micAlertBody">Allow microphone access in your browser settings, or continue with Upload Audio or Text Input Fallback.</span>
-          <div class="inline-alert-actions">
-            <button id="alertUploadBtn" type="button" class="btn btn-secondary btn-sm">Choose Audio File</button>
-            <button id="alertTextBtn" type="button" class="btn btn-primary btn-sm">Type Request Instead</button>
-          </div>
-        </div>
 
-        <div id="clarifyContextBanner" class="context-banner is-hidden" role="status">
-          <div class="context-banner-text">
-            <strong>Clarification reply active</strong>
-            <span id="clarifyContextDesc"></span>
-          </div>
-          <button id="cancelClarifyBtn" type="button" class="btn btn-ghost btn-sm">Cancel</button>
-        </div>
-
-        <form id="textFallbackForm" class="text-fallback" novalidate>
-          <div class="text-fallback-head">
-            <label for="textInput" class="text-fallback-label">
-              Text Input Fallback (excluded from speech metrics)
-            </label>
-            <span class="badge badge-muted">Text only</span>
-          </div>
-          <div class="text-fallback-row">
+          <form id="textFallbackForm" class="text-fallback" novalidate>
             <input
               id="textInput"
               type="text"
@@ -187,210 +285,322 @@
               autocomplete="off"
               maxlength="400"
             />
-            <button id="textSubmitBtn" type="submit" class="btn btn-primary">
-              Analyze Text
-            </button>
+            <div class="text-fallback-footer">
+              <span class="text-fallback-note">Text fallback · excluded from speech metrics</span>
+              <button id="textSubmitBtn" type="submit" class="btn btn-ink btn-sm">
+                <span>Analyze</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </form>
+
+          <div class="lime-slider-deco" aria-hidden="true">
+            <span class="lime-slider-fill"></span>
+            <span class="lime-slider-knob"></span>
           </div>
-        </form>
+        </article>
       </section>
 
-      <!-- Meaning Strip & Result Card -->
-      <section class="results-column">
-        <div id="errorBanner" class="error-banner is-hidden" role="alert">
-          <svg class="error-banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2" />
-            <path d="M12 7.5v5.5M12 16.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          </svg>
-          <div class="error-banner-content">
-            <div id="errorBannerText" class="error-banner-text"></div>
-            <div class="error-banner-actions">
-              <button id="retryLastBtn" type="button" class="btn btn-secondary btn-sm is-hidden">Retry</button>
-              <button id="dismissErrorBtn" type="button" class="btn btn-ghost btn-sm">Dismiss</button>
-            </div>
+      <!-- Alerts & Clarification Context Banner -->
+      <div id="errorBanner" class="error-banner is-hidden" role="alert">
+        <svg class="error-banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2" />
+          <path d="M12 7.5v5.5M12 16.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <div class="error-banner-content">
+          <div id="errorBannerText" class="error-banner-text"></div>
+          <div class="error-banner-actions">
+            <button id="retryLastBtn" type="button" class="btn btn-outline btn-sm is-hidden">Retry</button>
+            <button id="dismissErrorBtn" type="button" class="btn btn-ghost btn-sm">Dismiss</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="clarifyContextBanner" class="context-banner is-hidden" role="status">
+        <div class="context-banner-text">
+          <strong>Clarification reply active</strong>
+          <span id="clarifyContextDesc"></span>
+        </div>
+        <button id="cancelClarifyBtn" type="button" class="btn btn-outline btn-sm">Cancel</button>
+      </div>
+
+      <!-- Row 2: Result, Editable Slots, Clarification, Confirm & Receipt -->
+      <section
+        id="resultCard"
+        class="bento-card result-card state-idle"
+        aria-live="polite"
+        data-state="idle"
+      >
+        <div class="result-top-row">
+          <div>
+            <h2 class="section-title">Extracted Details &amp; Action</h2>
+            <p id="stateDescription" class="state-description">
+              Select Hindi-English or Telugu-English and speak, upload audio, or type a free-form request.
+            </p>
           </div>
         </div>
 
-        <section class="card meaning-card" aria-labelledby="meaningHeading">
-          <div class="section-head">
-            <h2 id="meaningHeading" class="section-title">Meaning Strip</h2>
-            <div class="legend-row" aria-label="Highlight legend">
-              <span class="legend-chip legend-action">Action</span>
-              <span class="legend-chip legend-slot">Slot</span>
-              <span class="legend-chip legend-negated">Not requested</span>
+        <div class="result-split">
+          <!-- Left: Editable Slots -->
+          <div class="result-pane">
+            <div id="slotsSection" class="slots-section is-hidden">
+              <div class="slots-head">
+                <h3 class="subsection-title">Editable Slots</h3>
+                <span class="slots-hint">Edit values or fill missing fields</span>
+              </div>
+              <div id="slotsGrid" class="slots-grid"></div>
             </div>
-          </div>
-          <div id="meaningStrip" class="meaning-strip" aria-live="polite">
-            <span class="meaning-placeholder">Speak, upload audio, or enter text to inspect highlighted action, slot, and negation spans.</span>
-          </div>
-        </section>
-
-        <section
-          id="resultCard"
-          class="card result-card state-idle"
-          aria-live="polite"
-          data-state="idle"
-        >
-          <div class="result-header">
-            <div class="state-badge" id="stateBadge">
-              <span id="stateIcon" class="state-icon" aria-hidden="true"></span>
-              <span id="stateLabel" class="state-label">Ready for Input</span>
-            </div>
-            <div id="intentBadge" class="intent-badge is-hidden"></div>
-          </div>
-
-          <p id="stateDescription" class="state-description">
-            Select Hindi-English or Telugu-English and tap the microphone, upload an audio clip, or use the text fallback.
-          </p>
-
-          <!-- Clarify Panel -->
-          <div id="clarifyPanel" class="clarify-panel is-hidden">
-            <div class="clarify-question-box">
-              <span class="clarify-eyebrow">Clarification Needed</span>
-              <p id="clarifyQuestionText" class="clarify-question-text"></p>
-            </div>
-            <div class="clarify-actions">
-              <button id="replyVoiceBtn" type="button" class="btn btn-amber">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-                  <rect x="9" y="3" width="6" height="10" rx="3" stroke="currentColor" stroke-width="2" />
-                  <path d="M6 10.5a6 6 0 0 0 12 0M12 16.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-                </svg>
-                <span>Reply by Voice</span>
-              </button>
-              <button id="replyClarifyBtn" type="button" class="btn btn-secondary">
-                Reply by Text
-              </button>
-              <button id="restartClarifyBtn" type="button" class="btn btn-ghost">
-                Cancel / Restart
-              </button>
+            <div id="slotsEmptyHint" class="slots-empty-hint">
+              Extracted services, dates, localities, and leading-zero IDs will appear here for review.
             </div>
           </div>
 
-          <!-- Editable Slots Panel -->
-          <div id="slotsSection" class="slots-section is-hidden">
-            <div class="slots-head">
-              <h3 class="subsection-title">Extracted &amp; Editable Slots</h3>
-              <span class="slots-hint">Edit any value or fill missing details</span>
-            </div>
-            <div id="slotsGrid" class="slots-grid"></div>
-          </div>
-
-          <!-- Digit-by-digit ID Readback (shown for confirm state when IDs exist) -->
-          <div id="idReadbackBox" class="id-readback is-hidden">
-            <span class="id-readback-label">Digit-by-Digit ID Verification</span>
-            <div id="idReadbackList" class="id-readback-list"></div>
-          </div>
-
-          <!-- Confirm / Ready Action Bar -->
-          <div id="simulateBar" class="simulate-bar is-hidden">
-            <button id="simulateBtn" type="button" class="btn btn-success">
-              Confirm (Simulated)
-            </button>
-            <button id="cancelActionBtn" type="button" class="btn btn-secondary">
-              Cancel
-            </button>
-          </div>
-
-          <!-- Simulated Receipt Box -->
-          <div id="receiptBox" class="receipt-box is-hidden" role="region" aria-label="Simulated Action Receipt">
-            <div class="receipt-head">
-              <div class="receipt-status-group">
-                <span class="receipt-check" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
-                    <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" />
-                    <path class="receipt-check-path" d="M7.5 12.5 10.6 15.6 16.8 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          <!-- Right: Clarification / ID Readback / Confirm / Receipt -->
+          <div class="result-pane">
+            <div id="clarifyPanel" class="clarify-panel is-hidden">
+              <div class="clarify-question-box">
+                <span class="clarify-eyebrow">Clarification Needed</span>
+                <p id="clarifyQuestionText" class="clarify-question-text"></p>
+              </div>
+              <div class="clarify-actions">
+                <button id="replyVoiceBtn" type="button" class="btn btn-amber btn-sm">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="10" rx="3" stroke="currentColor" stroke-width="2" />
+                    <path d="M6 10.5a6 6 0 0 0 12 0M12 16.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
                   </svg>
-                </span>
-                <span class="simulated-stamp">SIMULATED</span>
-              </div>
-              <span id="receiptId" class="receipt-id"></span>
-            </div>
-            <p id="receiptSummary" class="receipt-summary"></p>
-            <p id="receiptDisclaimer" class="receipt-disclaimer"></p>
-          </div>
-
-          <!-- Technical Details -->
-          <details id="techDetails" class="tech-details">
-            <summary class="tech-summary">
-              <span>Technical Details</span>
-              <span id="latencySummary" class="latency-summary">Timings pending</span>
-            </summary>
-            <div class="tech-body">
-              <div class="metrics-grid" id="metricsGrid">
-                <div class="metric-item">
-                  <span class="metric-label">Browser Stop-to-Render</span>
-                  <span id="metricStopToRender" class="metric-value">—</span>
-                </div>
-                <div class="metric-item">
-                  <span class="metric-label">Server Total</span>
-                  <span id="metricServerTotal" class="metric-value">—</span>
-                </div>
-                <div class="metric-item">
-                  <span class="metric-label">ASR / Decode</span>
-                  <span id="metricAsrDecode" class="metric-value">—</span>
-                </div>
-                <div class="metric-item">
-                  <span class="metric-label">NLU</span>
-                  <span id="metricNlu" class="metric-value">—</span>
-                </div>
-                <div class="metric-item">
-                  <span class="metric-label">Top-1 Score / Margin</span>
-                  <span id="metricScores" class="metric-value">—</span>
-                </div>
-                <div class="metric-item">
-                  <span class="metric-label">Models</span>
-                  <span id="metricModels" class="metric-value">—</span>
-                </div>
-              </div>
-
-              <div class="raw-json-head">
-                <span class="raw-json-title">Raw JSON Response</span>
-                <button id="copyJsonBtn" type="button" class="btn btn-ghost btn-sm">
-                  Copy JSON
+                  <span>Reply by Voice</span>
                 </button>
+                <button id="replyClarifyBtn" type="button" class="btn btn-outline btn-sm">Reply by Text</button>
+                <button id="restartClarifyBtn" type="button" class="btn btn-ghost btn-sm">Restart</button>
               </div>
-              <pre id="rawJsonPre" class="raw-json-pre">{}</pre>
             </div>
-          </details>
-        </section>
+
+            <div id="idReadbackBox" class="id-readback is-hidden">
+              <span class="id-readback-label">Digit-by-Digit ID Verification</span>
+              <div id="idReadbackList" class="id-readback-list"></div>
+            </div>
+
+            <div id="simulateBar" class="simulate-bar is-hidden">
+              <button id="simulateBtn" type="button" class="btn btn-ink">
+                Confirm (Simulated)
+              </button>
+              <button id="cancelActionBtn" type="button" class="btn btn-outline">
+                Cancel
+              </button>
+            </div>
+
+            <div id="receiptBox" class="receipt-box is-hidden" role="region" aria-label="Simulated Action Receipt">
+              <div class="receipt-head">
+                <div class="receipt-status-group">
+                  <span class="receipt-check" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                      <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" />
+                      <path class="receipt-check-path" d="M7.5 12.5 10.6 15.6 16.8 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <span class="pill-badge pill-lime">SIMULATED</span>
+                </div>
+                <span id="receiptId" class="receipt-id"></span>
+              </div>
+              <p id="receiptSummary" class="receipt-summary"></p>
+              <p id="receiptDisclaimer" class="receipt-disclaimer"></p>
+            </div>
+          </div>
+        </div>
       </section>
+
+      <!-- Row 3: Demo Examples Queue (matches Priority Patient Queue) -->
+      <section id="examplesSection" class="examples-section" aria-labelledby="examplesHeading">
+        <div class="examples-head">
+          <div>
+            <h2 id="examplesHeading" class="section-title">Demo Examples Queue</h2>
+            <p class="examples-subtitle">Optional presets running live backend inference. Free-form input above works for any request.</p>
+          </div>
+          <div class="examples-controls">
+            <div class="filter-pills" role="group" aria-label="Filter examples by language">
+              <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-pill" data-filter="hi-en" aria-pressed="false">hi-en</button>
+              <button type="button" class="filter-pill" data-filter="te-en" aria-pressed="false">te-en</button>
+            </div>
+            <button id="reloadExamplesBtn" type="button" class="btn btn-outline btn-sm">Refresh</button>
+            <button id="resetSessionBtn" type="button" class="btn btn-ink btn-sm">Reset Session →</button>
+          </div>
+        </div>
+        <div id="examplesGrid" class="examples-grid">
+          <p class="examples-empty">Loading examples from backend…</p>
+        </div>
+      </section>
+
+      <!-- Footer -->
+      <footer class="site-footer">
+        <p><strong>Simulated Service Notice:</strong> All utility accounts, bills, applications, appointments, and offices are fictional and simulated. No real payments or government API calls occur.</p>
+        <p><strong>Privacy &amp; Attribution:</strong> Audio is deleted after each request. Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat, NVIDIA Canary-1B-v2, faster-whisper / OpenAI Whisper, and XLM-RoBERTa.</p>
+      </footer>
     </main>
 
-    <!-- Demo Examples -->
-    <section class="card examples-section" aria-labelledby="examplesHeading">
-      <div class="section-head">
+    <!-- Right Sidebar: Voice Telemetry Centerpiece -->
+    <aside id="voiceStage" class="telemetry-rail state-idle" aria-labelledby="voiceStageHeading">
+      <div class="telemetry-head">
         <div>
-          <h2 id="examplesHeading" class="section-title">Demo Examples</h2>
-          <p class="examples-subtitle">Every example runs live inference against the backend.</p>
-        </div>
-        <div class="examples-controls">
-          <div class="filter-pills" role="group" aria-label="Filter examples by language">
-            <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">All</button>
-            <button type="button" class="filter-pill" data-filter="hi-en" aria-pressed="false">hi-en</button>
-            <button type="button" class="filter-pill" data-filter="te-en" aria-pressed="false">te-en</button>
+          <h2 id="voiceStageHeading" class="telemetry-title">Voice Telemetry</h2>
+          <div class="telemetry-status-line">
+            <span id="telemetryStatusDot" class="telemetry-dot" aria-hidden="true"></span>
+            <span id="telemetryStatusText">Hindi-English · Ready</span>
           </div>
-          <button id="reloadExamplesBtn" type="button" class="btn btn-ghost btn-sm">
-            Refresh
+        </div>
+        <button type="button" id="telemetryResetBtn" class="circle-icon-btn" aria-label="Reset voice state" title="Reset">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+            <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Centerpiece Microphone Orb Stage with 4 floating frosted callouts -->
+      <div class="telemetry-stage">
+        <div class="floating-callout callout-tl">
+          <span class="callout-label">Language</span>
+          <strong id="calloutLang" class="callout-value">hi-en</strong>
+        </div>
+
+        <div class="floating-callout callout-tr">
+          <span class="callout-label">ASR Engine</span>
+          <strong id="calloutAsr" class="callout-value">whisper</strong>
+        </div>
+
+        <div class="ring-stage">
+          <div id="micHalo" class="mic-halo" aria-hidden="true"></div>
+          <canvas
+            id="waveformCanvas"
+            class="waveform-canvas"
+            width="256"
+            height="256"
+            aria-hidden="true"
+          ></canvas>
+          <button
+            id="micBtn"
+            type="button"
+            class="mic-btn"
+            aria-label="Start voice recording"
+          >
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="none" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
+              <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span id="micBtnLabel" class="mic-btn-label">Tap to Speak</span>
           </button>
         </div>
-      </div>
-      <div id="examplesGrid" class="examples-grid">
-        <p class="examples-empty">Loading examples from backend…</p>
-      </div>
-    </section>
 
-    <footer class="site-footer">
-      <div class="footer-notices">
-        <p>
-          <strong>Simulated Service Notice:</strong> All utility accounts, bills, applications, appointments, and offices are fictional and simulated. No real payments or government API calls occur.
-        </p>
-        <p>
-          <strong>Privacy Notice:</strong> Uploaded and recorded audio is processed transiently and temporary audio files are deleted after each request.
-        </p>
+        <div class="floating-callout callout-bl">
+          <span class="callout-label">Timer (20s max)</span>
+          <span id="timerDisplay" class="callout-dot-value">00:00 / 00:20</span>
+        </div>
+
+        <div class="floating-callout callout-br">
+          <span class="callout-label">NLU Model</span>
+          <strong id="calloutModel" class="callout-value">—</strong>
+        </div>
       </div>
-      <p class="footer-attribution">
-        <strong>Attribution:</strong> Built with Indic-Transcribe-Flex from Bodhan AI / AI4Bharat, NVIDIA Canary-1B-v2, and faster-whisper / OpenAI Whisper.
-      </p>
-    </footer>
+
+      <!-- Compact Voice Controls -->
+      <div class="voice-actions">
+        <button id="stopBtn" type="button" class="btn btn-ink btn-sm" disabled>
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
+          </svg>
+          <span>Stop &amp; Send</span>
+        </button>
+
+        <button id="cancelRecordBtn" type="button" class="btn btn-outline btn-sm is-hidden">Discard</button>
+        <button id="cancelRequestBtn" type="button" class="btn btn-outline btn-sm is-hidden">Cancel</button>
+
+        <button id="uploadBtn" type="button" class="btn btn-outline btn-sm">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
+            <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Upload</span>
+        </button>
+        <input id="uploadInput" type="file" accept=".wav,.webm,.mp3,.ogg,.m4a,audio/*" hidden tabindex="-1" />
+      </div>
+
+      <div id="micAlert" class="inline-alert is-hidden" role="alert">
+        <div class="inline-alert-head">
+          <strong id="micAlertTitle">Microphone unavailable.</strong>
+          <button id="dismissMicAlertBtn" type="button" class="circle-icon-btn circle-icon-sm" aria-label="Dismiss microphone notice">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+        <span id="micAlertBody">Allow mic access or use Upload / Text Input.</span>
+        <div class="inline-alert-actions">
+          <button id="alertUploadBtn" type="button" class="btn btn-outline btn-sm">Choose File</button>
+          <button id="alertTextBtn" type="button" class="btn btn-ink btn-sm">Type Request</button>
+        </div>
+      </div>
+
+      <p id="stageSubtitle" class="stage-subtitle">Tap once to speak, tap again to send.</p>
+
+      <!-- Green Gradient Timeline Scrubber -->
+      <div class="timeline-scrubber" aria-label="20-second recording progress">
+        <div class="timeline-track-ticks" aria-hidden="true">
+          <span>00s</span>
+          <span>05s</span>
+          <span>10s</span>
+          <span>15s</span>
+          <span>20s</span>
+        </div>
+        <div id="timelineCursor" class="timeline-cursor" aria-hidden="true">IDLE</div>
+      </div>
+
+      <!-- Bottom 3 Luminous Gradient Telemetry Cards -->
+      <div class="tele-cards-grid">
+        <article class="tele-card tele-card-amber">
+          <span class="tele-label">Top-1 Score</span>
+          <div id="metricTop1" class="tele-dot-value">—</div>
+          <span id="metricScores" class="tele-sub">Margin —</span>
+          <span class="tele-note">Uncalibrated model score</span>
+          <svg class="tele-wave-svg" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 18 Q15 6, 30 18 T60 18 T90 18 T120 18" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="2" />
+          </svg>
+        </article>
+
+        <article class="tele-card tele-card-coral">
+          <span class="tele-label">Server Latency</span>
+          <div id="metricServerTotal" class="tele-dot-value">—</div>
+          <span id="metricNlu" class="tele-sub">NLU —</span>
+        </article>
+
+        <article class="tele-card tele-card-teal">
+          <div class="tele-card-head-row">
+            <span class="tele-label">Trace &amp; JSON</span>
+            <button id="copyJsonBtn" type="button" class="mini-pill-btn">Copy</button>
+          </div>
+          <span id="latencySummary" class="tele-sub">Timings pending</span>
+          <span id="metricModels" class="tele-note">—</span>
+        </article>
+      </div>
+
+      <!-- Collapsible Technical Details & Raw JSON -->
+      <details id="techDetails" class="tech-details">
+        <summary class="tech-summary">
+          <span>Technical Details &amp; Raw JSON</span>
+          <span aria-hidden="true">▾</span>
+        </summary>
+        <div class="tech-body">
+          <div class="metrics-mini-grid">
+            <div class="metric-mini">
+              <span>Browser Stop-to-Render</span>
+              <strong id="metricStopToRender">—</strong>
+            </div>
+            <div class="metric-mini">
+              <span>ASR / Decode</span>
+              <strong id="metricAsrDecode">—</strong>
+            </div>
+          </div>
+          <pre id="rawJsonPre" class="raw-json-pre">{}</pre>
+        </div>
+      </details>
+    </aside>
   </div>
 
   <script src="/web/visuals.js" defer></script>
