@@ -12,6 +12,14 @@ services:
         value: whisper
       - key: BHASHA_WHISPER_MODEL
         value: tiny
+      - key: BHASHA_WHISPER_BEAM_SIZE
+        value: "1"
+      - key: BHASHA_WHISPER_CPU_THREADS
+        value: "1"
+      - key: OMP_NUM_THREADS
+        value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
       - key: BHASHA_DEVICE
         value: cpu
       - key: BHASHA_COMPUTE_TYPE

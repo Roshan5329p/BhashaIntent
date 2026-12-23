@@ -64,10 +64,13 @@ class WhisperASRAdapter(BaseASRAdapter):
         try:
             from faster_whisper import WhisperModel
 
+            cpu_threads = int(os.getenv("BHASHA_WHISPER_CPU_THREADS", "0"))
             self._model = WhisperModel(
                 self.model_size,
                 device=self.device,
                 compute_type=self.compute_type,
+                cpu_threads=cpu_threads,
+                num_workers=1,
                 local_files_only=self.local_files_only,
             )
         except Exception as exc:
@@ -109,13 +112,14 @@ class WhisperASRAdapter(BaseASRAdapter):
         lang = _LANGUAGE_MAP[language_pair]
 
         t0 = time.perf_counter()
+        beam_size = max(1, int(os.getenv("BHASHA_WHISPER_BEAM_SIZE", "5")))
         try:
             segments, info = self._model.transcribe(
                 wav_path,
                 language=lang,
                 task="transcribe",
                 vad_filter=False,
-                beam_size=5,
+                beam_size=beam_size,
             )
             transcript = " ".join(
                 seg.text.strip() for seg in segments if getattr(seg, "text", "").strip()
@@ -133,7 +137,7 @@ class WhisperASRAdapter(BaseASRAdapter):
             "detected_language": getattr(info, "language", lang),
             "language_probability": getattr(info, "language_probability", None),
             "duration": getattr(info, "duration", None),
-            "beam_size": 5,
+            "beam_size": beam_size,
             "vad_filter": False,
         }
         return ASRResult(

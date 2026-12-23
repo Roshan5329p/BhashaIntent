@@ -12,7 +12,7 @@ BhashaIntent runs as a decoupled HTTPS web frontend and Python FastAPI inference
 ## Live URLs
 
 - **Frontend (Production HTTPS):** https://bhashaintent.pages.dev
-- **Backend (FastAPI HTTPS):** `pending` — Railway Free plan returned *"Free plan resource provision limit exceeded"* (existing workspace already has 2 projects), and neither Render nor `gcloud` CLI is connected in this session.
+- **Backend (Production HTTPS):** https://bhashaintent-api.onrender.com (Render Blueprint `bhashaintent-api`, Docker, Free tier)
 
 ## Connecting the Frontend to a Backend URL
 
@@ -21,7 +21,7 @@ Once your FastAPI backend is live over HTTPS, you can connect the frontend in ei
 1. **Instant runtime override (no rebuild):** Open
    `https://bhashaintent.pages.dev/?api=https://<your-backend-host>`
    (persisted safely in `localStorage` under `bhasha_api_base`).
-2. **Permanent default:** Set `window.BHASHA_API_BASE = "https://<your-backend-host>";` in `web/config.js` and push to `main` (Cloudflare Pages redeploys automatically).
+2. **Permanent default:** Configured in `web/config.js` as `https://bhashaintent-api.onrender.com` for external static hosts (same-origin on `localhost`, `127.0.0.1`, `*.onrender.com`, and `*.up.railway.app`). Pushing to `main` redeploys Cloudflare Pages automatically.
 
 ## Deploying the Python Backend
 

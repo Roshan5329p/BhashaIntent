@@ -47,8 +47,14 @@
   if (resolved) {
     window.BHASHA_API_BASE = resolved;
   } else if (typeof window.BHASHA_API_BASE !== "string") {
-    // Same-origin by default (localhost / Railway / Render / Cloud Run).
-    // Set to your deployed HTTPS backend URL or pass ?api=https://<backend-url>.
-    window.BHASHA_API_BASE = "";
+    const host = window.location.hostname;
+    const isSameOriginHost =
+      host === "127.0.0.1" ||
+      host === "localhost" ||
+      host.endsWith(".onrender.com") ||
+      host.endsWith(".up.railway.app");
+    window.BHASHA_API_BASE = isSameOriginHost
+      ? ""
+      : "https://bhashaintent-api.onrender.com";
   }
 })();
