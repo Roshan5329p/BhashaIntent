@@ -23,6 +23,8 @@ models/
 
 # Audio & private recordings
 data/audio/
+data/external/
+data/unified/
 *.wav
 *.mp3
 *.webm

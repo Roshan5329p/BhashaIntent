@@ -216,7 +216,7 @@ def check_two_witness_digits(
 def evaluate_policy(
     transcript: str,
     language_pair: str,
-    classifier: IntentClassifier,
+    classifier: IntentClassifier | None,
     *,
     request_id: str = "req_local",
     input_type: str = "text",
@@ -228,6 +228,7 @@ def evaluate_policy(
     thresholds: dict[str, Any] | None = None,
     timings_ms: TimingsMs | None = None,
     models: ModelsInfo | None = None,
+    neural_pred: Any | None = None,
 ) -> PredictResponse:
     """Execute the 9-step deterministic policy over transcript + ML classifier."""
     sch = schema if schema is not None else load_schema()
@@ -289,20 +290,26 @@ def evaluate_policy(
     ]
 
     # Pre-extract slots so slot-correction spans (e.g. "Monday nahi, Tuesday") are excluded from action negation
+    neural_entities = getattr(neural_pred, "entities", None) if neural_pred is not None else None
     slot_res: SlotExtractionResult = extract_slots(
         transcript,
         normalized=norm,
         reference_date=reference_date,
         lexicon=lex,
         intent_hint=context.prior_intent if context else None,
+        neural_entities=neural_entities,
     )
 
-    # Step 3: Clause-level action & negation detection
+    # Step 3: Clause-level action & negation detection (fused with neural negation head when fault-free)
     positive_actions, negated_actions_map, neg_clause_spans, action_evidence = (
         _detect_actions_and_negations(
             transcript, lex, fault_spans, slot_res.correction_spans
         )
     )
+    if neural_pred is not None and not fault_spans and getattr(neural_pred, "negated_actions", None):
+        for n_act in neural_pred.negated_actions:
+            if n_act not in negated_actions_map and n_act not in positive_actions:
+                negated_actions_map[n_act] = []
     negated_list = sorted(negated_actions_map.keys())
     all_evidence = list(action_evidence) + list(slot_res.evidence)
 
@@ -366,16 +373,48 @@ def evaluate_policy(
                 evidence=all_evidence,
             )
 
-    # Step 7: ML Intent Classification + Thresholds
+    # Step 7: Intent Classification (neural multi-task model when active, else TF-IDF) + Thresholds
     positive_text = _strip_spans(transcript, neg_clause_spans) if neg_clause_spans else transcript
     positive_norm = normalize_text(positive_text) if positive_text != transcript else norm
     excluded_set = set(negated_actions_map.keys()) if negated_actions_map else None
 
-    pred: IntentPrediction = classifier.predict(
-        positive_norm.normalized_text,
-        language_pair,
-        excluded_intents=excluded_set,
-    )
+    if neural_pred is not None:
+        # Respect excluded negated intents if neural head didn't already zero them
+        probs = dict(neural_pred.probs)
+        if excluded_set:
+            for ex in excluded_set:
+                if ex in probs:
+                    probs[ex] = 0.0
+            tot = sum(probs.values())
+            if tot > 0.0:
+                probs = {k: v / tot for k, v in probs.items()}
+            elif "UNKNOWN" in probs:
+                probs = {k: (1.0 if k == "UNKNOWN" else 0.0) for k in probs}
+        ranked = sorted(probs.items(), key=lambda kv: kv[1], reverse=True)
+        top1_i, top1_p = ranked[0]
+        top2_i = ranked[1][0] if len(ranked) > 1 else None
+        mg = float(top1_p - (ranked[1][1] if len(ranked) > 1 else 0.0))
+        pred = IntentPrediction(
+            intent=top1_i,
+            top1=float(top1_p),
+            margin=mg,
+            top2_intent=top2_i,
+            probs=probs,
+            model_version=str(getattr(neural_pred, "model_version", "multitask-nlu-v1")),
+        )
+    elif classifier is not None:
+        pred = classifier.predict(
+            positive_norm.normalized_text,
+            language_pair,
+            excluded_intents=excluded_set,
+        )
+    else:
+        return _resp(
+            StatusEnum.ERROR,
+            normalized_text=norm.normalized_text,
+            reason_codes=[ErrorCode.MODEL_MISSING.value],
+            error=ErrorDetail(code=ErrorCode.MODEL_MISSING, message="No intent model loaded."),
+        )
     scores = Scores(top1=round(float(pred.top1), 4), margin=round(float(pred.margin), 4))
 
     top1_thresh = float(thresh.get("top1", 0.55))
@@ -482,6 +521,7 @@ def evaluate_policy(
             reference_date=reference_date,
             lexicon=lex,
             intent_hint=chosen_intent,
+            neural_entities=neural_entities,
         )
         slot_res = hinted_res
         merged_slots = dict(hinted_res.slots)

@@ -457,6 +457,7 @@ def extract_slots(
     reference_date: str | dt.date | None = None,
     lexicon: dict[str, Any] | None = None,
     intent_hint: str | None = None,
+    neural_entities: list[dict[str, Any]] | None = None,
 ) -> SlotExtractionResult:
     """Extract all supported slots with exact raw-transcript offsets."""
     result = SlotExtractionResult()
@@ -513,5 +514,55 @@ def extract_slots(
 
     # 5. Location
     _extract_locations(transcript, date_spans, correction_markers, result)
+
+    # 6. Fuse contextual neural BIO entity spans (fills missing slots & catches unseen localities/typos)
+    if neural_entities:
+        for ent in neural_entities:
+            etype = str(ent.get("type", "")).lower()
+            es = int(ent.get("start", 0))
+            ee = int(ent.get("end", 0))
+            raw_val = str(ent.get("value") or transcript[es:ee]).strip(" ,.?!;:-")
+            if not raw_val or ee <= es:
+                continue
+            if etype == "location" and "location" not in result.slots and "location" not in result.conflicting_slots:
+                low = raw_val.lower()
+                if low not in _SERVICE_Office_STOPLIST and low not in {"ghar", "mere ghar", "home", "house", "intlo", "maa intlo"}:
+                    if not any(not (ee <= ds or es >= de) for ds, de in date_spans) and 2 <= len(raw_val) <= 80:
+                        result.slots["location"] = raw_val
+                        result.evidence.append(EvidenceItem(type="location", start=es, end=ee))
+            elif etype == "service" and "service" not in result.slots:
+                # Fuzzy map via lexicon substrings
+                low = raw_val.lower()
+                for svc, phrases in (lex.get("services") or {}).items():
+                    if any(ph.lower() in low or low in ph.lower() for ph in phrases):
+                        result.slots["service"] = svc
+                        result.evidence.append(EvidenceItem(type="service", start=es, end=ee))
+                        break
+            elif etype == "complaint_category" and "complaint_category" not in result.slots:
+                low = raw_val.lower()
+                for cat, phrases in (lex.get("complaint_categories") or {}).items():
+                    if any(ph.lower() in low or low in ph.lower() for ph in phrases):
+                        result.slots["complaint_category"] = cat
+                        result.evidence.append(EvidenceItem(type="complaint_category", start=es, end=ee))
+                        break
+            elif etype in ("consumer_id", "application_id", "appointment_id") and etype not in result.slots:
+                sub_norm = normalize_text(raw_val)
+                if sub_norm.digit_spans:
+                    val = str(sub_norm.digit_spans[0].value)
+                    if etype == "consumer_id" and 4 <= len(val) <= 12:
+                        result.slots[etype] = val
+                        result.evidence.append(EvidenceItem(type=etype, start=es, end=ee))
+                    elif etype in ("application_id", "appointment_id") and re.match(r"^[A-Za-z0-9-]{3,16}$", raw_val):
+                        result.slots[etype] = raw_val.upper() if raw_val.upper().startswith(("APP", "APT")) else val
+                        result.evidence.append(EvidenceItem(type=etype, start=es, end=ee))
+            elif etype == "date" and "date" not in result.slots and result.ambiguous_date_reason is None:
+                dc, dr, _, _ = _extract_dates(raw_val, ref_date, lex, intent_hint)
+                if dc:
+                    resolved = dc[-1].value
+                    if isinstance(resolved, dt.date) and resolved >= ref_date:
+                        result.slots["date"] = resolved.isoformat()
+                        result.evidence.append(EvidenceItem(type="date", start=es, end=ee))
+                elif dr:
+                    result.ambiguous_date_reason = dr
 
     return result

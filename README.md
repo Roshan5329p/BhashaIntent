@@ -81,10 +81,38 @@ Open `http://127.0.0.1:8000`.
 
 | Check / Split | Scope | Result |
 |---|---|---|
-| Automated Test Suite (`pytest -q`) | Schema, 3-script normalization, dates, Section 6 policy, API errors | **21/21 passed**, **1 skipped** (`test_end_to_end_consented_human_audio`, no fixture yet) |
-| Intent Classifier CV (`train.py`) | 810 synthetic template utterances (`eval_scope: synthetic_text_cv_only`) | **0.976** 5-fold stratified macro-F1 |
+| Automated Test Suite (`pytest -q`) | Schema, 3-script normalization, dates, Section 6 policy, API errors, unseen eval | **32 passed, 2 failed, 1 skipped** (2 genuine XLM-R edge-case misses documented below; consented audio test skipped) |
+| Intent Classifier CV (`train.py`) | 810 synthetic template utterances (`eval_scope: synthetic_text_cv_only`) | **0.976** 5-fold stratified macro-F1 (TF-IDF baseline) |
+| MuRIL vs XLM-R (`train_multilingual.py`) | Unified dev split (`n=436`, group-disjoint by `family_id`) | Winner: **`xlm-roberta-base` (`multitask-xlmr-v1`)** — Intent F1 `0.894`, Entity F1 `0.925`, Unknown F1 `0.975` (see [reports/model_comparison.md](reports/model_comparison.md)) |
+| Unified Test Split (`evaluate_multilingual.py`) | `data/unified/test.jsonl` (`n=334`, `family_id`-disjoint) | XLM-R: **315/334 (`94.3%`)** intent acc, **`0.893`** macro-F1, **`0.910`** entity F1, **`0.954`** unknown F1, **`2/334 (0.6%)`** incorrect accept vs TF-IDF `83.5%` / `0.788` / `0.810` / `0.831` / `3.3%` |
+| Unseen Manual Eval (`evaluate_multilingual.py`) | `data/unseen_eval.jsonl` (`n=70`, novel phrasing & localities) | XLM-R: **61/70 (`87.1%`)** intent acc, **`0.876`** macro-F1, **`0.887`** entity F1, **`0.667`** unknown F1, **`0.800`** clarify F1 vs TF-IDF `80.0%` / `0.823` / `0.781` / `0.581` / `0.769` |
 | ASR Bake-off (`scripts/bakeoff.py`) | `data/dev.jsonl` human speech | `pending` (0 human dev clips) |
 | System A / B / C (`evaluate.py`) | `data/dev.jsonl` & `data/test.jsonl` human speech | `pending` (0 human audio clips) |
+
+Full per-language and per-script breakdowns + failure examples: [reports/multilingual_eval.md](reports/multilingual_eval.md).
+
+### Multilingual Training & Evaluation Commands
+```powershell
+# Optional GPU/ML dependencies
+uv pip install --python .venv\Scripts\python.exe --index-url https://download.pytorch.org/whl/cu124 torch
+uv pip install --python .venv\Scripts\python.exe transformers safetensors sentencepiece accelerate seqeval
+
+# Download licensed external datasets (gitignored under data/external/)
+.venv\Scripts\python.exe scripts\download_datasets.py
+
+# Build leak-free group-disjoint unified dataset + unseen manual eval set
+.venv\Scripts\python.exe scripts\build_multilingual_dataset.py
+.venv\Scripts\python.exe scripts\make_unseen_eval.py
+
+# Train & compare MuRIL vs XLM-R on GPU (checkpoints saved to models/multitask_nlu/, gitignored)
+.venv\Scripts\python.exe train_multilingual.py --models muril,xlmr --epochs 4 --batch-size 16
+.venv\Scripts\python.exe train_multilingual.py --models xlmr --epochs 5 --batch-size 16
+
+# Evaluate TF-IDF vs neural multi-task checkpoint by language & script
+.venv\Scripts\python.exe evaluate_multilingual.py
+```
+
+See [docs/DATASET_PROVENANCE.md](docs/DATASET_PROVENANCE.md) for licenses/provenance and [docs/ADDING_INTENTS.md](docs/ADDING_INTENTS.md) for extending intents and examples.
 
 ---
 

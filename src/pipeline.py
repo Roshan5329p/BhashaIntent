@@ -1,7 +1,8 @@
-"""End-to-end BhashaIntent inference pipeline (audio + text)."""
+"""End-to-end BhashaIntent inference pipeline (audio + text, neural or TF-IDF NLU)."""
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from pathlib import Path
@@ -31,35 +32,65 @@ from src.slots import load_lexicon
 
 
 class BhashaPipeline:
-    """Orchestrates audio decoding, ASR, slot extraction, intent classification, and policy."""
+    """Orchestrates audio decoding, ASR, neural/TF-IDF NLU, slot extraction, and policy."""
 
     def __init__(
         self,
         schema_path: Path | str = Path("config/schema.yaml"),
         lexicon_path: Path | str = Path("config/lexicon.yaml"),
         thresholds_path: Path | str = Path("config/thresholds.json"),
+        nlu_backend: str | None = None,
     ) -> None:
         self.schema: dict[str, Any] = load_schema(schema_path)
         self.lexicon: dict[str, Any] = load_lexicon(lexicon_path)
         self.thresholds: dict[str, Any] = load_thresholds(thresholds_path)
 
+        backend = (nlu_backend or os.getenv("BHASHA_NLU_BACKEND", "auto")).strip().lower()
+        self.nlu_backend = backend
+        self.neural_nlu: Any | None = None
+        self.classifier: IntentClassifier | None = None
         self._model_error: str | None = None
-        try:
-            self.classifier: IntentClassifier | None = IntentClassifier()
-        except ModelMissingError as exc:
-            self.classifier = None
-            self._model_error = str(exc)
+
+        if backend in ("auto", "neural"):
+            try:
+                from src.nlu_model import NeuralNLUInference
+
+                dev = os.getenv("BHASHA_NLU_DEVICE") or None
+                self.neural_nlu = NeuralNLUInference(device=dev)
+            except Exception as exc:
+                self.neural_nlu = None
+                if backend == "neural":
+                    self._model_error = f"Neural NLU load failed: {exc}"
+
+        if self.neural_nlu is None and backend in ("auto", "tfidf"):
+            try:
+                self.classifier = IntentClassifier()
+            except ModelMissingError as exc:
+                self.classifier = None
+                self._model_error = str(exc)
 
         self.asr_adapter = create_asr_adapter()
-
-    def _models_info(self) -> ModelsInfo:
-        asr_name = self._asr_attr("model_label") or self._asr_attr("backend_name")
-        intent_ver = getattr(self.classifier, "model_version", None) if self.classifier else None
-        return ModelsInfo(asr=asr_name, intent=intent_ver)
 
     def _asr_attr(self, name: str, default: Any = None) -> Any:
         val = getattr(self.asr_adapter, name, default)
         return val() if callable(val) else val
+
+    def _intent_model_version(self) -> str | None:
+        if self.neural_nlu is not None:
+            return str(self.neural_nlu.model_version)
+        if self.classifier is not None:
+            return str(getattr(self.classifier, "model_version", None))
+        return None
+
+    def _models_info(self) -> ModelsInfo:
+        asr_name = self._asr_attr("model_label") or self._asr_attr("backend_name")
+        return ModelsInfo(asr=asr_name, intent=self._intent_model_version())
+
+    def _run_neural(self, text: str, context: ConversationContext | None) -> Any | None:
+        if self.neural_nlu is None or not text or not text.strip():
+            return None
+        ctx_dict = context.model_dump() if context is not None else None
+        return self.neural_nlu.predict(text, context=ctx_dict)
 
     def _error_response(
         self,
@@ -87,6 +118,9 @@ class BhashaPipeline:
             error=ErrorDetail(code=code, message=message),
         )
 
+    def _is_nlu_ready(self) -> bool:
+        return self.neural_nlu is not None or self.classifier is not None
+
     def predict_text(
         self,
         text: str,
@@ -99,7 +133,7 @@ class BhashaPipeline:
         t_start = time.perf_counter()
         request_id = f"req_{uuid.uuid4().hex[:12]}"
 
-        if self.classifier is None:
+        if not self._is_nlu_ready():
             total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
             return self._error_response(
                 request_id,
@@ -113,6 +147,7 @@ class BhashaPipeline:
             )
 
         t_nlu = time.perf_counter()
+        neural_pred = self._run_neural(text, context)
         resp = evaluate_policy(
             transcript=text,
             language_pair=language_pair,
@@ -126,6 +161,7 @@ class BhashaPipeline:
             lexicon=self.lexicon,
             thresholds=self.thresholds,
             models=self._models_info(),
+            neural_pred=neural_pred,
         )
         nlu_ms = round((time.perf_counter() - t_nlu) * 1000.0, 2)
         total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
@@ -191,8 +227,8 @@ class BhashaPipeline:
             )
         asr_ms = round((time.perf_counter() - t_asr) * 1000.0, 2)
 
-        # 3. Check classifier availability
-        if self.classifier is None:
+        # 3. Check NLU availability
+        if not self._is_nlu_ready():
             decoded.cleanup()
             total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
             return self._error_response(
@@ -208,6 +244,7 @@ class BhashaPipeline:
 
         # 4. NLU & Policy
         t_nlu = time.perf_counter()
+        neural_pred = self._run_neural(transcript, context)
         resp = evaluate_policy(
             transcript=transcript,
             language_pair=language_pair,
@@ -221,6 +258,7 @@ class BhashaPipeline:
             lexicon=self.lexicon,
             thresholds=self.thresholds,
             models=self._models_info(),
+            neural_pred=neural_pred,
         )
 
         # 5. Optional P1 Two-Witness Digit Check
@@ -254,16 +292,14 @@ class BhashaPipeline:
         return resp
 
     def health(self) -> HealthResponse:
-        ready = self.classifier is not None
+        ready = self._is_nlu_ready()
         return HealthResponse(
             status="ok" if ready else "degraded",
             ready=ready,
             asr_backend=str(self._asr_attr("backend_name", "unknown")),
             asr_model=str(self._asr_attr("model_label", "unknown")),
             asr_revision=self._asr_attr("revision", None),
-            intent_model_version=(
-                getattr(self.classifier, "model_version", None) if self.classifier else None
-            ),
+            intent_model_version=self._intent_model_version(),
             two_witness_supported=bool(self._asr_attr("supports_two_witness", False)),
             device=str(self._asr_attr("device", "cpu")),
         )

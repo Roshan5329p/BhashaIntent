@@ -1,7 +1,8 @@
 {
-  "top1": 0.55,
-  "margin": 0.15,
+  "top1": 0.4,
+  "margin": 0.25,
   "close_intent_margin": 0.12,
-  "tuned_on": "placeholder_uncalibrated",
-  "note": "Initial placeholders; tune only on human data/dev.jsonl clips."
+  "tuned_on": "data/unified/dev.jsonl",
+  "model_version": "multitask-xlmr-v1",
+  "note": "Calibrated strictly on held-out group-disjoint dev split; re-tune on human dev audio when collected."
 }

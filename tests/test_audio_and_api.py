@@ -113,6 +113,7 @@ def test_simulate_requires_confirmation_and_validates():
 def test_forced_asr_failure_and_missing_model():
     orig_asr = app_module.pipeline.asr_adapter
     orig_clf = app_module.pipeline.classifier
+    orig_neural = app_module.pipeline.neural_nlu
 
     class _FailingASR:
         def transcribe(self, *args, **kwargs):
@@ -145,12 +146,14 @@ def test_forced_asr_failure_and_missing_model():
         assert r.json()["error"]["code"] == "ASR_FAILED"
 
         app_module.pipeline.classifier = None
+        app_module.pipeline.neural_nlu = None
         r_missing = client.post("/api/predict-text", json={"text": "Water bill check karo", "language_pair": "hi-en"})
         assert r_missing.json()["status"] == "error"
         assert r_missing.json()["error"]["code"] == "MODEL_MISSING"
     finally:
         app_module.pipeline.asr_adapter = orig_asr
         app_module.pipeline.classifier = orig_clf
+        app_module.pipeline.neural_nlu = orig_neural
 
 
 def test_repeated_and_concurrent_text_requests():

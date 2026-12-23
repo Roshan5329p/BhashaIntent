@@ -43,5 +43,10 @@ BhashaIntent is original code written for AICUXORA 2027 (PS-02). All third-party
 
 ## Datasets
 - `data/train_text.jsonl` (810 records): Template-generated code-mixed utterances created by `scripts/make_text_data.py` (`source: "template"`, `native_reviewed: false`).
-- `data/dev.jsonl`, `data/test.jsonl`: Empty placeholders awaiting consented human speaker recordings via `scripts/scenario_cards.py`.
-- Public speech corpora (e.g., AI4Bharat IndicVoices): Not used in training or evaluation; listed as future work (licenses to be verified before use).
+- `data/external/` (gitignored; downloaded via `scripts/download_datasets.py`):
+  - **Amazon MASSIVE v1.1** (`hi-IN`, `te-IN`, `en-US`) — **CC-BY-4.0** (used strictly for out-of-scope `UNKNOWN` utterances).
+  - **LingoIITGN IndicTalk** (`hindi.jsonl`, `telugu.jsonl`) — **CC-BY-4.0** (used strictly for out-of-scope `UNKNOWN` conversational utterances).
+  - **Google Dakshina v1.0** (`hi`/`te` transliteration lexicons) — **CC-BY-SA-4.0** (optional via `--include-dakshina`; not downloaded by default).
+- **Skipped/Reference-only:** `AI4Bharat/indicnlp_catalog` (meta-catalog, heterogeneous licenses) and Telugu-English Medical Dialog (`S0885230822000729`, paywalled/unclear redistribution + medical domain mismatch). See [docs/DATASET_PROVENANCE.md](docs/DATASET_PROVENANCE.md).
+- `data/unseen_eval.jsonl` (70 records): Manually authored unseen evaluation set (`needs_native_review`), never used in training or tuning.
+- `data/dev.jsonl`, `data/test.jsonl`: Empty placeholders awaiting consented human speaker audio recordings via `scripts/scenario_cards.py`.
