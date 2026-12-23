@@ -4,18 +4,19 @@ Translation is intentionally decoupled from intent classification and slot extra
 it never mutates the transcript passed to the NLU pipeline, never uses keyword
 replacement, never returns canned translations, and never uses intent templates.
 
-Provider evaluation (see reports/translation_eval.md):
-  - Default primary zero-key provider: MyMemory Neural MT (preferring the pure
-    neural ``created-by == "MT!"`` match over crowdsourced TM entries to avoid
-    TM pollution). Works natively on Hindi, Telugu, Roman Hindi (Hinglish),
-    Roman Telugu (Tenglish), and mixed-script English code-mixing with ~0 MB
-    extra RAM (compatible with Render Free 512 MB containers).
-  - Optional configured providers via env vars:
-      * ``GEMINI_API_KEY`` (with optional ``BHASHA_GEMINI_MODEL``)
-      * ``LIBRETRANSLATE_URL`` (with optional ``LIBRETRANSLATE_API_KEY``)
-      * ``BHASHA_MYMEMORY_EMAIL`` / ``BHASHA_MYMEMORY_KEY`` for higher quota
-  - Fallback provider: context-aware Google Input Tools (clause-level space
-    context preserving alphanumeric IDs verbatim) + Google GTX.
+Provider hierarchy in ``auto`` mode (see reports/translation_eval.md):
+  1. Optional configured providers via env vars:
+       * ``GEMINI_API_KEY`` (with optional ``BHASHA_GEMINI_MODEL``)
+       * ``LIBRETRANSLATE_URL`` (with optional ``LIBRETRANSLATE_API_KEY``)
+  2. Default primary zero-key provider: Cloudflare Workers AI
+       (``@cf/meta/llama-3.3-70b-instruct-fp8-fast`` via
+       ``workers/translator/worker.js``) — zero Render RAM overhead and no
+       shared-IP anonymous MT rate limiting. Override via
+       ``BHASHA_TRANSLATE_WORKER_URL`` (empty string disables).
+  3. Secondary zero-key fallback: MyMemory Neural MT (preferring the pure
+       neural ``created-by == "MT!"`` match over crowdsourced TM entries).
+  4. Final zero-key fallback: Google GTX with clause-level Input Tools
+       transliteration that preserves IDs, numbers, and commas verbatim.
   - Disable explicitly with ``BHASHA_TRANSLATE_PROVIDER=off``.
 """
 
@@ -32,9 +33,12 @@ import httpx
 
 _DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
 _TELUGU_RE = re.compile(r"[\u0C00-\u0C7F]")
-# Standalone Roman phrase chunks separated by IDs/numbers/punctuation so IDs like APP-0042 / 004521 stay verbatim.
+# Standalone alphanumeric IDs/numbers and punctuation separators so clauses & IDs never merge or drop.
 _ID_OR_NUMBER_RE = re.compile(r"\b(?:[A-Za-z]+-\d+|\d+)\b")
+_CLAUSE_SEP_RE = re.compile(r"([,;:.!?।]+)")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?।])\s+")
+
+_DEFAULT_WORKER_URL = "https://bhashaintent-translator.dvroshan2007.workers.dev/translate"
 
 _MYMEMORY_URL = "https://api.mymemory.translated.net/get"
 _MYMEMORY_MAX_CHUNK_CHARS = 450
@@ -96,7 +100,6 @@ def _chunk_text(text: str, max_chars: int = _MYMEMORY_MAX_CHUNK_CHARS) -> list[s
             if len(part) <= max_chars:
                 current = part
             else:
-                # Hard-split extraordinarily long single clauses on whitespace
                 words = part.split()
                 buf = ""
                 for w in words:
@@ -112,6 +115,28 @@ def _chunk_text(text: str, max_chars: int = _MYMEMORY_MAX_CHUNK_CHARS) -> list[s
     return chunks or [text[:max_chars]]
 
 
+def _worker_translate(
+    client: httpx.Client,
+    text: str,
+    language_pair: str,
+    worker_url: str,
+) -> tuple[str | None, str]:
+    """Translate via the Cloudflare Workers AI endpoint."""
+    resp = client.post(
+        worker_url,
+        json={"text": text, "language_pair": language_pair},
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    if not isinstance(data, dict):
+        raise RuntimeError("Invalid Workers AI translator response payload.")
+    out = str(data.get("english_translation") or "").strip()
+    prov = str(data.get("provider") or "cf-workers-ai").strip()
+    if not out:
+        raise RuntimeError("Workers AI translator returned empty text.")
+    return out, prov
+
+
 def _extract_mymemory_text(data: dict[str, Any]) -> str | None:
     """Prefer the pure neural MT match ('created-by' == 'MT!') over crowdsourced TM."""
     matches = data.get("matches")
@@ -122,7 +147,7 @@ def _extract_mymemory_text(data: dict[str, Any]) -> str | None:
                 and str(entry.get("created-by", "")).strip() == "MT!"
                 and entry.get("translation")
             ):
-                return html.unescape(str(entry["translation"])).strip()
+                return html.unescape(str(entry["translatedText" if False else "translation"])).strip()
 
     resp_data = data.get("responseData")
     if isinstance(resp_data, dict) and resp_data.get("translatedText"):
@@ -191,25 +216,43 @@ def _gtx_single(client: httpx.Client, q: str, sl: str) -> tuple[str | None, str 
 def _transliterate_clause_preserving_ids(
     client: httpx.Client, text: str, target_lang: str
 ) -> str:
-    """Transliterate Roman text using clause-level space context while keeping IDs/numbers verbatim."""
+    """Transliterate Roman text using clause-level space context while preserving IDs and punctuation.
+
+    Splits on commas/punctuation as well as IDs/numbers so Google Input Tools
+    (which splits comma-separated inputs into multiple segments) never drops clauses.
+    """
     itc = f"{target_lang}-t-i0-und"
     segments: list[str] = []
     pos = 0
     for match in _ID_OR_NUMBER_RE.finditer(text):
         before = text[pos : match.start()]
         if before:
-            segments.append(_transliterate_phrase(client, before, itc))
-        # Preserve IDs / leading-zero numbers exactly as written
+            segments.append(_transliterate_clauses(client, before, itc))
         segments.append(match.group(0))
         pos = match.end()
     tail = text[pos:]
     if tail:
-        segments.append(_transliterate_phrase(client, tail, itc))
+        segments.append(_transliterate_clauses(client, tail, itc))
     return "".join(segments)
 
 
+def _transliterate_clauses(client: httpx.Client, text: str, itc: str) -> str:
+    """Split around commas/punctuation before calling Input Tools per clause."""
+    parts = _CLAUSE_SEP_RE.split(text)
+    out: list[str] = []
+    for idx, part in enumerate(parts):
+        if not part:
+            continue
+        if idx % 2 == 1:
+            # Separator token (comma, semicolon, period, etc.)
+            out.append(part)
+        else:
+            out.append(_transliterate_phrase(client, part, itc))
+    return "".join(out)
+
+
 def _transliterate_phrase(client: httpx.Client, phrase: str, itc: str) -> str:
-    """Transliterate a Roman phrase with surrounding space context via Input Tools."""
+    """Transliterate a single comma-free Roman clause via Input Tools."""
     if not re.search(r"[A-Za-z]", phrase):
         return phrase
     lead = phrase[: len(phrase) - len(phrase.lstrip())]
@@ -230,14 +273,20 @@ def _transliterate_phrase(client: httpx.Client, phrase: str, itc: str) -> str:
         and data[0] == "SUCCESS"
         and isinstance(data[1], list)
         and data[1]
-        and isinstance(data[1][0], list)
-        and len(data[1][0]) >= 2
-        and isinstance(data[1][0][1], list)
-        and data[1][0][1]
     ):
-        cand = str(data[1][0][1][0]).strip()
-        if cand:
-            return f"{lead}{cand}{trail}"
+        parts_out: list[str] = []
+        for entry in data[1]:
+            if (
+                isinstance(entry, list)
+                and len(entry) >= 2
+                and isinstance(entry[1], list)
+                and entry[1]
+            ):
+                parts_out.append(str(entry[1][0]).strip())
+            elif isinstance(entry, list) and entry:
+                parts_out.append(str(entry[0]).strip())
+        if parts_out:
+            return f"{lead}{' '.join(p for p in parts_out if p)}{trail}"
     return phrase
 
 
@@ -321,13 +370,14 @@ def _gemini_translate(client: httpx.Client, text: str, api_key: str) -> str | No
 def translate_to_english(
     text: str,
     language_pair: str = "hi-en",
-    timeout_s: float = 8.0,
+    timeout_s: float = 12.0,
 ) -> TranslationResult:
     """Translate arbitrary Hindi, Telugu, Hinglish, Tenglish, or mixed-script text to English.
 
     Respects:
-      - ``BHASHA_TRANSLATE_PROVIDER``: ``"auto"`` (default), ``"mymemory"``,
-        ``"gemini"``, ``"libretranslate"``, ``"gtx"``, or ``"off"``.
+      - ``BHASHA_TRANSLATE_PROVIDER``: ``"auto"`` (default), ``"workers-ai"``,
+        ``"mymemory"``, ``"gemini"``, ``"libretranslate"``, ``"gtx"``, or ``"off"``.
+      - ``BHASHA_TRANSLATE_WORKER_URL``: Cloudflare Workers AI endpoint URL.
       - ``GEMINI_API_KEY`` / ``BHASHA_GEMINI_MODEL`` for optional Gemini translation.
       - ``LIBRETRANSLATE_URL`` / ``LIBRETRANSLATE_API_KEY`` for self-hosted LibreTranslate.
       - ``BHASHA_MYMEMORY_EMAIL`` / ``BHASHA_MYMEMORY_KEY`` for higher MyMemory quota.
@@ -350,8 +400,7 @@ def translate_to_english(
     gemini_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     libre_url = (os.getenv("LIBRETRANSLATE_URL") or "").strip()
     libre_key = (os.getenv("LIBRETRANSLATE_API_KEY") or "").strip() or None
-
-    errors: list[str] = []
+    worker_url = os.getenv("BHASHA_TRANSLATE_WORKER_URL", _DEFAULT_WORKER_URL).strip()
 
     with httpx.Client(timeout=timeout_s) as client:
         # 1. Explicit or auto-configured Gemini provider
@@ -364,8 +413,7 @@ def translate_to_english(
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(tr, "gemini", None, ms)
                 raise RuntimeError("Gemini returned empty text.")
-            except Exception as exc:
-                errors.append(f"gemini: {exc}")
+            except Exception:
                 if provider == "gemini":
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(
@@ -385,8 +433,7 @@ def translate_to_english(
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(tr, "libretranslate", None, ms)
                 raise RuntimeError("LibreTranslate returned empty text.")
-            except Exception as exc:
-                errors.append(f"libretranslate: {exc}")
+            except Exception:
                 if provider == "libretranslate":
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(
@@ -396,7 +443,25 @@ def translate_to_english(
                         ms,
                     )
 
-        # 3. Primary zero-key neural MT: MyMemory (MT! match preferred over TM)
+        # 3. Primary zero-key provider: Cloudflare Workers AI (Llama 3.3 70B FP8)
+        if provider in {"auto", "workers-ai"} and worker_url:
+            try:
+                tr, used_prov = _worker_translate(client, clean, language_pair, worker_url)
+                if tr:
+                    ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    return TranslationResult(tr, used_prov, None, ms)
+                raise RuntimeError("Workers AI returned empty text.")
+            except Exception:
+                if provider == "workers-ai":
+                    ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                    return TranslationResult(
+                        None,
+                        "cf-workers-ai",
+                        "English translation is temporarily unavailable. Showing original input.",
+                        ms,
+                    )
+
+        # 4. Secondary zero-key fallback: MyMemory Neural MT (MT! match preferred over TM)
         if provider in {"auto", "mymemory"}:
             try:
                 tr = _mymemory_translate(client, clean, language_pair)
@@ -404,8 +469,7 @@ def translate_to_english(
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(tr, "mymemory-mt", None, ms)
                 raise RuntimeError("MyMemory returned empty text.")
-            except Exception as exc:
-                errors.append(f"mymemory: {exc}")
+            except Exception:
                 if provider == "mymemory":
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(
@@ -415,7 +479,7 @@ def translate_to_english(
                         ms,
                     )
 
-        # 4. Fallback zero-key provider: Google GTX with clause-level Input Tools
+        # 5. Final zero-key fallback: Google GTX with comma-safe clause Input Tools
         if provider in {"auto", "gtx"}:
             try:
                 tr, used_provider = _gtx_translate_with_context(
@@ -425,8 +489,8 @@ def translate_to_english(
                     ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     return TranslationResult(tr, used_provider, None, ms)
                 raise RuntimeError("GTX returned empty text.")
-            except Exception as exc:
-                errors.append(f"gtx: {exc}")
+            except Exception:
+                pass
 
     ms = round((time.perf_counter() - t0) * 1000.0, 2)
     return TranslationResult(

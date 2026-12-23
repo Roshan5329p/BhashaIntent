@@ -14,6 +14,7 @@ from src.schemas import PredictResponse
 from src.translate import (
     _ID_OR_NUMBER_RE,
     _extract_mymemory_text,
+    _transliterate_clause_preserving_ids,
     translate_to_english,
 )
 
@@ -39,8 +40,40 @@ def test_mymemory_prefers_neural_mt_over_polluted_tm():
     assert _extract_mymemory_text(payload) == "Help"
 
 
-def test_mymemory_quota_warning_falls_back_to_gtx(monkeypatch: pytest.MonkeyPatch):
-    """When MyMemory returns a quota warning, auto mode must fall back cleanly to GTX."""
+def test_inputtools_comma_splitting_preserves_all_clauses(monkeypatch: pytest.MonkeyPatch):
+    """Ensure commas never cause words after ',' (like 'water bill') to be dropped."""
+    seen_queries: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, text: str) -> None:
+            self._text = text
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> Any:
+            return ["SUCCESS", [[self._text, [f"XLIT({self._text})"], [], {}]]]
+
+    def _fake_get(self: httpx.Client, url: str, params: dict[str, Any] | None = None, **kwargs: Any):
+        q = (params or {}).get("text", "")
+        seen_queries.append(q)
+        return _FakeResp(q)
+
+    monkeypatch.setattr(httpx.Client, "get", _fake_get)
+    with httpx.Client() as client:
+        out = _transliterate_clause_preserving_ids(
+            client,
+            "Electricity kadu, na water bill 004521 check cheyyandi.",
+            "te",
+        )
+    assert "004521" in out
+    assert "water bill" in out
+    assert "," in out
+    assert all("," not in q for q in seen_queries)
+
+
+def test_workers_ai_failure_falls_back_to_mymemory(monkeypatch: pytest.MonkeyPatch):
+    """When Workers AI fails, auto mode falls back cleanly to MyMemory MT!."""
 
     class _FakeResp:
         def __init__(self, payload: Any) -> None:
@@ -51,6 +84,45 @@ def test_mymemory_quota_warning_falls_back_to_gtx(monkeypatch: pytest.MonkeyPatc
 
         def json(self) -> Any:
             return self._payload
+
+    def _fake_post(self: httpx.Client, url: str, **kwargs: Any):
+        raise httpx.ConnectError("worker unreachable")
+
+    def _fake_get(self: httpx.Client, url: str, params: dict[str, Any] | None = None, **kwargs: Any):
+        if "mymemory" in url:
+            return _FakeResp(
+                {
+                    "responseStatus": 200,
+                    "responseData": {"translatedText": "Don't pay the bill, just tell me how much it is."},
+                    "matches": [{"created-by": "MT!", "translation": "Don't pay the bill, just tell me how much it is."}],
+                }
+            )
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setenv("BHASHA_TRANSLATE_PROVIDER", "auto")
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
+    monkeypatch.setattr(httpx.Client, "get", _fake_get)
+    res = translate_to_english("బిల్లు చెల్లించవద్దు, కేవలం ఎంత వచ్చిందో చెప్పండి.", language_pair="te-en")
+    assert res.translation_error is None
+    assert res.translation_provider == "mymemory-mt"
+    assert res.english_translation == "Don't pay the bill, just tell me how much it is."
+
+
+def test_mymemory_quota_warning_falls_back_to_gtx(monkeypatch: pytest.MonkeyPatch):
+    """When MyMemory returns a quota warning, auto mode falls back cleanly to GTX."""
+
+    class _FakeResp:
+        def __init__(self, payload: Any) -> None:
+            self._payload = payload
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> Any:
+            return self._payload
+
+    def _fake_post(self: httpx.Client, url: str, **kwargs: Any):
+        raise httpx.ConnectError("worker disabled")
 
     def _fake_get(self: httpx.Client, url: str, params: dict[str, Any] | None = None, **kwargs: Any):
         if "mymemory" in url:
@@ -66,6 +138,7 @@ def test_mymemory_quota_warning_falls_back_to_gtx(monkeypatch: pytest.MonkeyPatc
         raise AssertionError(f"Unexpected URL: {url}")
 
     monkeypatch.setenv("BHASHA_TRANSLATE_PROVIDER", "auto")
+    monkeypatch.setattr(httpx.Client, "post", _fake_post)
     monkeypatch.setattr(httpx.Client, "get", _fake_get)
     res = translate_to_english("मेरा बिजली का बिल कितना आया है?", language_pair="hi-en")
     assert res.translation_error is None
@@ -78,6 +151,7 @@ def test_translation_failure_keeps_nlu_intact(monkeypatch: pytest.MonkeyPatch):
         raise httpx.ConnectError("network down")
 
     monkeypatch.setenv("BHASHA_TRANSLATE_PROVIDER", "auto")
+    monkeypatch.setattr(httpx.Client, "post", _boom)
     monkeypatch.setattr(httpx.Client, "get", _boom)
     pipe = BhashaPipeline(nlu_backend="tfidf")
     resp = pipe.predict_text("Mera electricity bill 004521 pay karna hai", language_pair="hi-en")

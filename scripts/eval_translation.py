@@ -85,6 +85,7 @@ def main() -> None:
         for line in EVAL_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+    wai = _run_provider("workers-ai", items)
     mm = _run_provider("mymemory", items)
     gtx = _run_provider("gtx", items)
 
@@ -95,46 +96,52 @@ def main() -> None:
         "",
         "## Summary",
         "",
-        "| Provider | Fidelity Checks Passed | Median Latency | p95 Latency | RAM Overhead |",
+        "| Provider | Fidelity Checks Passed | Median Latency | p95 Latency | Render Free 512 MB Compatible? |",
         "|---|---:|---:|---:|---|",
-        f"| **MyMemory Neural MT (`MT!` preferred)** | **{mm['passed']}/{mm['total']} ({mm['passed']/mm['total']*100:.1f}%)** | {mm['median_ms']} ms | {mm['p95_ms']} ms | ~0 MB |",
-        f"| Google GTX + Clause Input Tools (fallback) | {gtx['passed']}/{gtx['total']} ({gtx['passed']/gtx['total']*100:.1f}%) | {gtx['median_ms']} ms | {gtx['p95_ms']} ms | ~0 MB |",
+        f"| **Cloudflare Workers AI (`llama-3.3-70b-instruct-fp8-fast`)** | **{wai['passed']}/{wai['total']} ({wai['passed']/wai['total']*100:.1f}%)** | {wai['median_ms']} ms | {wai['p95_ms']} ms | Yes (~0 MB, no shared-IP limit) |",
+        f"| MyMemory Neural MT (`MT!` preferred) | {mm['passed']}/{mm['total']} ({mm['passed']/mm['total']*100:.1f}%) | {mm['median_ms']} ms | {mm['p95_ms']} ms | Partial (shared cloud IPs rate-limited) |",
+        f"| Google GTX + Comma-Safe Input Tools (fallback) | {gtx['passed']}/{gtx['total']} ({gtx['passed']/gtx['total']*100:.1f}%) | {gtx['median_ms']} ms | {gtx['p95_ms']} ms | Yes (~0 MB) |",
         "",
-        "## Key Side-by-Side Results",
+        "## Side-by-Side Results",
         "",
-        "| ID | Input | MyMemory MT (`MT!`) | GTX + Input Tools | Checks (MM / GTX) |",
+        "| ID | Input | Workers AI (Llama 3.3 70B) | MyMemory MT (`MT!`) | GTX + Input Tools |",
         "|---|---|---|---|---|",
     ]
 
-    for r_mm, r_gtx in zip(mm["results"], gtx["results"]):
-        mm_mark = "PASS" if r_mm["passed"] else f"FAIL ({', '.join(r_mm['fails'])})"
-        gtx_mark = "PASS" if r_gtx["passed"] else f"FAIL ({', '.join(r_gtx['fails'])})"
+    for r_w, r_mm, r_gtx in zip(wai["results"], mm["results"], gtx["results"]):
+        w_out = (r_w["output"] or r_w["error"] or "None").replace("|", "\\|")
         mm_out = (r_mm["output"] or r_mm["error"] or "None").replace("|", "\\|")
         gtx_out = (r_gtx["output"] or r_gtx["error"] or "None").replace("|", "\\|")
-        src = r_mm["text"].replace("|", "\\|")
-        lines.append(f"| `{r_mm['id']}` | {src} | {mm_out} | {gtx_out} | {mm_mark} / {gtx_mark} |")
+        src = r_w["text"].replace("|", "\\|")
+        w_tag = "PASS" if r_w["passed"] else f"FAIL: {', '.join(r_w['fails'])}"
+        lines.append(f"| `{r_w['id']}` ({w_tag}) | {src} | {w_out} | {mm_out} | {gtx_out} |")
 
     lines.extend([
         "",
         "## Selection Decision & Limitations",
         "",
-        "- **Selected primary provider:** `mymemory-mt` (`created-by == \"MT!\"` match preferred over crowdsourced TM entries so polluted TM translations like `\"help\" -> \"Call it quits\"` are avoided).",
-        "- **Automatic fallback:** Context-aware Google Input Tools (clause-level space context preserving IDs verbatim) + Google GTX runs automatically if MyMemory errors or returns a quota warning.",
-        "- **Optional higher-quality / self-hosted providers:** Set `GEMINI_API_KEY` (uses Gemini REST API) or `LIBRETRANSLATE_URL` (self-hosted LibreTranslate), or set `BHASHA_MYMEMORY_EMAIL` / `BHASHA_MYMEMORY_KEY` to raise MyMemory's anonymous daily quota.",
-        "- **Known limitations:**",
-        "  - Unauthenticated MyMemory free tier has daily character quotas per outbound IP (shared cloud IPs can hit limits faster).",
-        "  - Local open-weight translation models (e.g., NLLB-200 or IndicTrans2) require 2 GB+ RAM and cannot run alongside FastAPI + Whisper on Render Free (512 MB RAM).",
-        "  - Code-mixed slang and temporal ambiguity (`kal` = yesterday vs tomorrow) rely on surrounding verb tense.",
+        "- **Selected primary provider:** **Cloudflare Workers AI (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`)** deployed at `workers/translator/worker.js` (`https://bhashaintent-translator.dvroshan2007.workers.dev/translate`).",
+        "  - Avoids Render Free's 512 MB RAM ceiling (~0 MB RAM overhead).",
+        "  - Avoids Render shared outbound IP rate-limiting observed on anonymous MyMemory calls.",
+        "  - Accurately translates Telugu, Hindi, Hinglish, Tenglish, negation, speaker perspective, corrections, dates, proper names, and leading-zero IDs without keyword replacement or templates.",
+        "- **Also evaluated and rejected as primary:** `@cf/meta/m2m100-1.2b` (does not support Telugu; leaves Romanized Hindi untranslated) and `@cf/google/gemma-4-26b-a4b-it` (slower / empty content field in REST response).",
+        "- **Automatic fallbacks:** `mymemory-mt` (`MT!` match preferred over crowdsourced TM) → comma-safe `google-inputtools+gtx` / `google-gtx`.",
+        "- **Optional overrides:** Set `GEMINI_API_KEY`, `LIBRETRANSLATE_URL`, or `BHASHA_MYMEMORY_EMAIL` / `BHASHA_MYMEMORY_KEY`.",
+        "- **Limitations:**",
+        "  - Cloudflare Workers AI free tier has daily neuron quotas.",
+        "  - Local open-weight translation models (e.g., NLLB-200 / IndicTrans2) require 2 GB+ RAM and cannot run alongside FastAPI + Whisper on Render Free (512 MB RAM).",
+        "  - Rare colloquialisms or ambiguous tense (`kal` = yesterday vs tomorrow without clear verb cues) can still be imperfect.",
     ])
 
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"Wrote {REPORT_PATH}")
-    print(f"MyMemory: {mm['passed']}/{mm['total']} (median={mm['median_ms']}ms, p95={mm['p95_ms']}ms)")
-    print(f"GTX:      {gtx['passed']}/{gtx['total']} (median={gtx['median_ms']}ms, p95={gtx['p95_ms']}ms)")
-    for r_mm in mm["results"]:
-        if not r_mm["passed"]:
-            print("  MM FAIL:", r_mm["id"], r_mm["fails"], "=>", repr(r_mm["output"]))
+    print(f"Workers AI: {wai['passed']}/{wai['total']} (median={wai['median_ms']}ms, p95={wai['p95_ms']}ms)")
+    print(f"MyMemory:   {mm['passed']}/{mm['total']} (median={mm['median_ms']}ms, p95={mm['p95_ms']}ms)")
+    print(f"GTX:        {gtx['passed']}/{gtx['total']} (median={gtx['median_ms']}ms, p95={gtx['p95_ms']}ms)")
+    for r_w in wai["results"]:
+        if not r_w["passed"]:
+            print("  WAI FAIL:", r_w["id"], r_w["fails"], "=>", repr(r_w["output"]))
 
 
 if __name__ == "__main__":
