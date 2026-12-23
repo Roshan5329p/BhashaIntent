@@ -15,7 +15,15 @@ BhashaIntent is original code written for AICUXORA 2027 (PS-02). All third-party
    - **Inference engine:** `faster-whisper` / CTranslate2 (MIT License).
    - **Status:** Downloaded locally to HF cache and verified on CPU (`int8`).
 
-3. **`intfloat/multilingual-e5-small`** — Optional Candidate 2 intent embedding model.
+3. **`xlm-roberta-base` (`multitask-xlmr-v1`)** — Active shared multi-task NLU encoder (fine-tuned locally on RTX 4050).
+   - **License:** MIT License.
+   - **Status:** Fine-tuned and promoted to `models/multitask_nlu/` (gitignored).
+
+4. **`google/muril-base-cased`** — Evaluated candidate multilingual encoder.
+   - **License:** Apache-2.0 License.
+   - **Status:** Benchmarked on identical dev split (`reports/model_comparison.md`); XLM-R selected as winner.
+
+5. **`intfloat/multilingual-e5-small`** — Optional Candidate 2 intent embedding model.
    - **License:** MIT License.
    - **Status:** Supported in `train.py --compare-e5` if `sentence-transformers` is installed; not installed in default minimal environment (Candidate 1 TF-IDF + LogisticRegression selected).
 
