@@ -488,23 +488,26 @@
     translationBadge.textContent = "";
   }
 
-  function renderTranslation(englishTranslation, translationError) {
+  function renderTranslation(englishTranslation, translationError, translationProvider) {
     if (!translationBox || !translationText || !translationBadge) return;
     translationText.classList.remove("is-placeholder");
     if (englishTranslation && String(englishTranslation).trim()) {
       translationBox.classList.remove("is-error");
       translationText.textContent = String(englishTranslation).trim();
       translationBadge.textContent = "Translated";
+      translationBadge.title = translationProvider ? `Provider: ${translationProvider}` : "";
       translationBadge.classList.remove("is-hidden");
     } else if (translationError && String(translationError).trim()) {
       translationBox.classList.add("is-error");
       translationText.textContent = String(translationError).trim();
       translationBadge.textContent = "Unavailable";
+      translationBadge.title = "";
       translationBadge.classList.remove("is-hidden");
     } else {
       translationBox.classList.add("is-error");
       translationText.textContent = "English translation unavailable for this input.";
       translationBadge.textContent = "Unavailable";
+      translationBadge.title = "";
       translationBadge.classList.remove("is-hidden");
     }
   }
@@ -820,6 +823,7 @@
 
       setErrorBanner(`${errCode}: ${errMsg}`, true);
       setCardState("error", `${errCode}: ${errMsg}`);
+      resetTranslation();
       intentBadge.classList.add("is-hidden");
       clarifyPanel.classList.add("is-hidden");
       slotsSection.classList.add("is-hidden");
@@ -839,7 +843,11 @@
     state.pendingContext = null;
     updateContextBanner();
     renderMeaningStrip(response.transcript, response.evidence);
-    renderTranslation(response.english_translation, response.translation_error);
+    renderTranslation(
+      response.english_translation,
+      response.translation_error,
+      response.translation_provider
+    );
 
     if (response.intent) {
       intentBadge.textContent = response.intent;
