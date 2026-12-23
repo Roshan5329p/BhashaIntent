@@ -21,13 +21,13 @@
       <div class="brand-block">
         <div class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 32 32" width="28" height="28" fill="none">
-            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2.2" />
-            <path d="M10 16h2.5l2-5 3 10 2-5H22" stroke="#2DD4BF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="16" cy="16" r="14" stroke="currentColor" stroke-width="2" stroke-opacity="0.7" />
+            <path d="M9.5 16h2.7l2-5.5 3.1 11 2.2-5.5h3" stroke="#2DD4BF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </div>
         <div>
           <h1 class="brand-title">BhashaIntent</h1>
-          <p class="brand-subtitle">Code-mixed Hindi-English &amp; Telugu-English Public-Service NLU (Simulated)</p>
+          <p class="brand-subtitle">Meaning-safe Hindi-English &amp; Telugu-English voice assistant (Simulated)</p>
         </div>
       </div>
 
@@ -59,14 +59,18 @@
     </header>
 
     <main class="main-grid">
-      <!-- Central Voice Stage -->
-      <section class="card voice-stage" aria-labelledby="voiceStageHeading">
+      <!-- Centerpiece Voice Stage -->
+      <section id="voiceStage" class="card voice-stage state-idle" aria-labelledby="voiceStageHeading">
         <div class="section-head">
-          <h2 id="voiceStageHeading" class="section-title">Voice &amp; Speech Stage</h2>
+          <div>
+            <h2 id="voiceStageHeading" class="section-title">Voice Assistant</h2>
+            <p id="stageSubtitle" class="stage-subtitle">Hold nothing — tap once to speak, tap again to send.</p>
+          </div>
           <span id="timerDisplay" class="timer-pill" aria-live="off">00:00 / 00:20</span>
         </div>
 
         <div class="ring-stage">
+          <div id="micHalo" class="mic-halo" aria-hidden="true"></div>
           <canvas
             id="waveformCanvas"
             class="waveform-canvas"
@@ -81,7 +85,7 @@
             class="mic-btn"
             aria-label="Start voice recording"
           >
-            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" aria-hidden="true">
+            <svg class="mic-icon" viewBox="0 0 24 24" width="38" height="38" fill="none" aria-hidden="true">
               <rect x="9" y="2.5" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2" />
               <path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v4M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
             </svg>
@@ -96,29 +100,67 @@
             class="btn btn-secondary"
             disabled
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-              <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" />
             </svg>
-            <span>Stop Recording</span>
+            <span>Stop &amp; Send</span>
           </button>
 
-          <label for="uploadInput" class="btn btn-secondary upload-label" tabindex="0">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+          <button
+            id="cancelRecordBtn"
+            type="button"
+            class="btn btn-ghost is-hidden"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span>Discard</span>
+          </button>
+
+          <button
+            id="cancelRequestBtn"
+            type="button"
+            class="btn btn-ghost is-hidden"
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span>Cancel Request</span>
+          </button>
+
+          <button
+            id="uploadBtn"
+            type="button"
+            class="btn btn-secondary"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
               <path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span>Upload Audio</span>
-            <input
-              id="uploadInput"
-              type="file"
-              accept=".wav,.webm,.mp3,.ogg,.m4a,audio/*"
-              class="sr-only"
-            />
-          </label>
+          </button>
+          <input
+            id="uploadInput"
+            type="file"
+            accept=".wav,.webm,.mp3,.ogg,.m4a,audio/*"
+            hidden
+            tabindex="-1"
+          />
         </div>
 
         <div id="micAlert" class="inline-alert is-hidden" role="alert">
-          <strong>Microphone unavailable or permission denied.</strong>
-          <span>Use <em>Upload Audio</em> above or the <em>Text Input Fallback</em> below to continue.</span>
+          <div class="inline-alert-head">
+            <strong id="micAlertTitle">Microphone unavailable or permission denied.</strong>
+            <button id="dismissMicAlertBtn" type="button" class="btn btn-ghost btn-icon" aria-label="Dismiss microphone notice">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <span id="micAlertBody">Allow microphone access in your browser settings, or continue with Upload Audio or Text Input Fallback.</span>
+          <div class="inline-alert-actions">
+            <button id="alertUploadBtn" type="button" class="btn btn-secondary btn-sm">Choose Audio File</button>
+            <button id="alertTextBtn" type="button" class="btn btn-primary btn-sm">Type Request Instead</button>
+          </div>
         </div>
 
         <div id="clarifyContextBanner" class="context-banner is-hidden" role="status">
@@ -155,11 +197,17 @@
       <!-- Meaning Strip & Result Card -->
       <section class="results-column">
         <div id="errorBanner" class="error-banner is-hidden" role="alert">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+          <svg class="error-banner-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2" />
             <path d="M12 7.5v5.5M12 16.5h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          <div id="errorBannerText" class="error-banner-text"></div>
+          <div class="error-banner-content">
+            <div id="errorBannerText" class="error-banner-text"></div>
+            <div class="error-banner-actions">
+              <button id="retryLastBtn" type="button" class="btn btn-secondary btn-sm is-hidden">Retry</button>
+              <button id="dismissErrorBtn" type="button" class="btn btn-ghost btn-sm">Dismiss</button>
+            </div>
+          </div>
         </div>
 
         <section class="card meaning-card" aria-labelledby="meaningHeading">
@@ -201,10 +249,17 @@
               <p id="clarifyQuestionText" class="clarify-question-text"></p>
             </div>
             <div class="clarify-actions">
-              <button id="replyClarifyBtn" type="button" class="btn btn-primary">
-                Reply to Clarification
+              <button id="replyVoiceBtn" type="button" class="btn btn-amber">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="10" rx="3" stroke="currentColor" stroke-width="2" />
+                  <path d="M6 10.5a6 6 0 0 0 12 0M12 16.5v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                </svg>
+                <span>Reply by Voice</span>
               </button>
-              <button id="restartClarifyBtn" type="button" class="btn btn-secondary">
+              <button id="replyClarifyBtn" type="button" class="btn btn-secondary">
+                Reply by Text
+              </button>
+              <button id="restartClarifyBtn" type="button" class="btn btn-ghost">
                 Cancel / Restart
               </button>
             </div>
@@ -214,7 +269,7 @@
           <div id="slotsSection" class="slots-section is-hidden">
             <div class="slots-head">
               <h3 class="subsection-title">Extracted &amp; Editable Slots</h3>
-              <span class="slots-hint">Click any value to edit or fill missing fields</span>
+              <span class="slots-hint">Edit any value or fill missing details</span>
             </div>
             <div id="slotsGrid" class="slots-grid"></div>
           </div>
@@ -238,7 +293,15 @@
           <!-- Simulated Receipt Box -->
           <div id="receiptBox" class="receipt-box is-hidden" role="region" aria-label="Simulated Action Receipt">
             <div class="receipt-head">
-              <span class="simulated-stamp">SIMULATED</span>
+              <div class="receipt-status-group">
+                <span class="receipt-check" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" />
+                    <path class="receipt-check-path" d="M7.5 12.5 10.6 15.6 16.8 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="simulated-stamp">SIMULATED</span>
+              </div>
               <span id="receiptId" class="receipt-id"></span>
             </div>
             <p id="receiptSummary" class="receipt-summary"></p>
@@ -299,9 +362,16 @@
           <h2 id="examplesHeading" class="section-title">Demo Examples</h2>
           <p class="examples-subtitle">Every example runs live inference against the backend.</p>
         </div>
-        <button id="reloadExamplesBtn" type="button" class="btn btn-ghost btn-sm">
-          Refresh
-        </button>
+        <div class="examples-controls">
+          <div class="filter-pills" role="group" aria-label="Filter examples by language">
+            <button type="button" class="filter-pill is-active" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" class="filter-pill" data-filter="hi-en" aria-pressed="false">hi-en</button>
+            <button type="button" class="filter-pill" data-filter="te-en" aria-pressed="false">te-en</button>
+          </div>
+          <button id="reloadExamplesBtn" type="button" class="btn btn-ghost btn-sm">
+            Refresh
+          </button>
+        </div>
       </div>
       <div id="examplesGrid" class="examples-grid">
         <p class="examples-empty">Loading examples from backend…</p>

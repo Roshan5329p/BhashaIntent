@@ -427,10 +427,10 @@ def evaluate_policy(
                 StatusEnum.UNKNOWN,
                 normalized_text=norm.normalized_text,
                 intent="UNKNOWN",
-                slots=merged_slots,
+                slots={},
                 negated_actions=negated_list,
                 reason_codes=reason_codes + ["OUT_OF_SCOPE"],
-                evidence=all_evidence,
+                evidence=[ev for ev in all_evidence if ev.type in ("action", "negated_action")],
                 scores=scores,
             )
 
@@ -454,10 +454,10 @@ def evaluate_policy(
                     StatusEnum.UNKNOWN,
                     normalized_text=norm.normalized_text,
                     intent="UNKNOWN",
-                    slots=merged_slots,
+                    slots={},
                     negated_actions=negated_list,
                     reason_codes=reason_codes + ["LOW_CONFIDENCE"],
-                    evidence=all_evidence,
+                    evidence=[ev for ev in all_evidence if ev.type in ("action", "negated_action")],
                     scores=scores,
                 )
         elif pred.margin < margin_thresh:
@@ -487,6 +487,21 @@ def evaluate_policy(
         merged_slots = dict(hinted_res.slots)
         all_evidence = list(action_evidence) + list(hinted_res.evidence)
         reason_codes = list(hinted_res.reason_codes)
+
+    # Filter extracted slots and slot evidence to the resolved intent's schema.
+    intent_spec = intents_cfg.get(chosen_intent or "", {})
+    if chosen_intent in intents_cfg:
+        allowed_slots: set[str] = set(intent_spec.get("required", [])) | set(
+            intent_spec.get("optional", [])
+        )
+        for group in intent_spec.get("required_any_of", []):
+            allowed_slots.update(group)
+        merged_slots = {k: v for k, v in merged_slots.items() if k in allowed_slots}
+        all_evidence = [
+            ev
+            for ev in all_evidence
+            if ev.type in ("action", "negated_action") or ev.type in allowed_slots
+        ]
 
     # Step 9: Slot validation & missing slots
     if slot_res.conflicting_slots:

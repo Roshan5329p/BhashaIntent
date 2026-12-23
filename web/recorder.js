@@ -28,11 +28,41 @@
     return `00:${secs} / 00:${String(MAX_RECORDING_SECONDS).padStart(2, "0")}`;
   }
 
+  function normalizeMicError(err) {
+    const name = err && err.name ? String(err.name) : "";
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+      const wrapped = new Error(
+        "Microphone permission was denied. Allow access in your browser settings, or use Upload Audio / Text Fallback."
+      );
+      wrapped.code = "PERMISSION_DENIED";
+      return wrapped;
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      const wrapped = new Error(
+        "No microphone device was detected. Connect a microphone or use Upload Audio / Text Fallback."
+      );
+      wrapped.code = "NO_DEVICE";
+      return wrapped;
+    }
+    if (name === "NotReadableError" || name === "TrackStartError") {
+      const wrapped = new Error(
+        "Your microphone is busy or unavailable in another app. Close it and retry, or use Upload Audio / Text Fallback."
+      );
+      wrapped.code = "DEVICE_BUSY";
+      return wrapped;
+    }
+    const msg = err && err.message ? err.message : "Audio recording is unavailable.";
+    const wrapped = new Error(msg);
+    wrapped.code = name || "RECORDER_ERROR";
+    return wrapped;
+  }
+
   class VoiceRecorder {
-    constructor({ onTick, onStateChange, onComplete, onError }) {
+    constructor({ onTick, onStateChange, onComplete, onCancel, onError }) {
       this.onTick = onTick || (() => {});
       this.onStateChange = onStateChange || (() => {});
       this.onComplete = onComplete || (() => {});
+      this.onCancel = onCancel || (() => {});
       this.onError = onError || (() => {});
 
       this.stream = null;
@@ -42,9 +72,20 @@
       this.chunks = [];
       this.timerInterval = null;
       this.autoStopTimeout = null;
-      this.startedAt = 0;
+      this.startedAtPerf = 0;
+      this.startedAtWall = 0;
       this.stoppedAt = 0;
       this.isRecording = false;
+      this.isStarting = false;
+      this._cancelled = false;
+
+      this._handlePageHide = () => {
+        if (this.isRecording || this.isStarting) {
+          this._cancelled = true;
+          this.cleanup();
+        }
+      };
+      window.addEventListener("pagehide", this._handlePageHide);
     }
 
     static isSupported() {
@@ -56,15 +97,23 @@
     }
 
     async start() {
-      if (this.isRecording) return;
+      if (this.isRecording || this.isStarting) return;
 
       if (!VoiceRecorder.isSupported()) {
-        this.onError(new Error("Audio recording is not supported in this browser."));
+        const err = new Error(
+          "Audio recording is not supported in this browser. Use Upload Audio or Text Input Fallback."
+        );
+        err.code = "UNSUPPORTED";
+        this.onError(err);
         return;
       }
 
+      this.isStarting = true;
+      this._cancelled = false;
+
+      let stream;
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: true,
             noiseSuppression: true,
@@ -72,10 +121,25 @@
           },
         });
       } catch (err) {
+        this.isStarting = false;
         this.cleanup();
-        this.onError(err);
+        this.onError(normalizeMicError(err));
         return;
       }
+
+      // If cancel() was called while waiting for permission prompt, release tracks immediately.
+      if (this._cancelled) {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
+        this.isStarting = false;
+        this.cleanup();
+        this.onStateChange(false, null);
+        this.onCancel();
+        return;
+      }
+
+      this.stream = stream;
 
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -93,7 +157,9 @@
 
         const mimeType = pickMimeType();
         const options = mimeType ? { mimeType } : undefined;
-        this.mediaRecorder = options ? new MediaRecorder(this.stream, options) : new MediaRecorder(this.stream);
+        this.mediaRecorder = options
+          ? new MediaRecorder(this.stream, options)
+          : new MediaRecorder(this.stream);
         this.chunks = [];
 
         this.mediaRecorder.ondataavailable = (event) => {
@@ -104,19 +170,28 @@
 
         this.mediaRecorder.onerror = (event) => {
           const err = event && event.error ? event.error : new Error("Recording failed.");
+          this.isStarting = false;
           this.cleanup();
           this.onStateChange(false, null);
-          this.onError(err);
+          this.onError(normalizeMicError(err));
         };
 
         this.mediaRecorder.onstop = () => {
+          const wasCancelled = this._cancelled;
           const stopPerf = this.stoppedAt || performance.now();
-          const durationMs = Math.max(0, Date.now() - this.startedAt);
+          const durationMs = Math.max(0, Date.now() - this.startedAtWall);
           const resolvedType =
             (this.mediaRecorder && this.mediaRecorder.mimeType) || mimeType || "audio/webm";
-          const blob = new Blob(this.chunks, { type: resolvedType });
+          const blob = wasCancelled ? null : new Blob(this.chunks, { type: resolvedType });
+
           this.cleanup();
           this.onStateChange(false, null);
+
+          if (wasCancelled) {
+            this.onCancel();
+            return;
+          }
+
           this.onComplete({
             blob,
             mimeType: resolvedType,
@@ -125,26 +200,32 @@
           });
         };
 
+        this.isStarting = false;
         this.isRecording = true;
-        this.startedAt = Date.now();
+        this.startedAtPerf = performance.now();
+        this.startedAtWall = Date.now();
         this.stoppedAt = 0;
         this.mediaRecorder.start(200);
 
-        this.onTick(formatTimer(0), 0);
+        this.onTick(formatTimer(0), 0, 0);
         this.onStateChange(true, this.analyser);
 
         this.timerInterval = window.setInterval(() => {
-          const elapsedSec = (Date.now() - this.startedAt) / 1000;
-          this.onTick(formatTimer(elapsedSec), elapsedSec);
-        }, 250);
+          const elapsedSec = (performance.now() - this.startedAtPerf) / 1000;
+          const clampedSec = Math.min(MAX_RECORDING_SECONDS, elapsedSec);
+          const progress = clampedSec / MAX_RECORDING_SECONDS;
+          this.onTick(formatTimer(clampedSec), clampedSec, progress);
+        }, 50);
 
         this.autoStopTimeout = window.setTimeout(() => {
+          this.onTick(formatTimer(MAX_RECORDING_SECONDS), MAX_RECORDING_SECONDS, 1);
           this.stop();
         }, MAX_RECORDING_SECONDS * 1000);
       } catch (err) {
+        this.isStarting = false;
         this.cleanup();
         this.onStateChange(false, null);
-        this.onError(err);
+        this.onError(normalizeMicError(err));
       }
     }
 
@@ -160,11 +241,42 @@
         } catch (err) {
           this.cleanup();
           this.onStateChange(false, null);
-          this.onError(err);
+          this.onError(normalizeMicError(err));
         }
       } else {
         this.cleanup();
         this.onStateChange(false, null);
+      }
+    }
+
+    cancel() {
+      this._cancelled = true;
+      if (this.isStarting && !this.isRecording) {
+        return;
+      }
+      if (!this.isRecording) {
+        this.cleanup();
+        this.onStateChange(false, null);
+        this.onCancel();
+        return;
+      }
+
+      this.stoppedAt = performance.now();
+      this.isRecording = false;
+      this.clearTimers();
+
+      if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
+        try {
+          this.mediaRecorder.stop();
+        } catch (_) {
+          this.cleanup();
+          this.onStateChange(false, null);
+          this.onCancel();
+        }
+      } else {
+        this.cleanup();
+        this.onStateChange(false, null);
+        this.onCancel();
       }
     }
 
@@ -182,6 +294,7 @@
     cleanup() {
       this.clearTimers();
       this.isRecording = false;
+      this.isStarting = false;
 
       if (this.stream) {
         for (const track of this.stream.getTracks()) {
@@ -198,6 +311,11 @@
       this.analyser = null;
       this.mediaRecorder = null;
       this.chunks = [];
+    }
+
+    destroy() {
+      window.removeEventListener("pagehide", this._handlePageHide);
+      this.cancel();
     }
   }
 

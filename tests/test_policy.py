@@ -139,3 +139,30 @@ def test_two_witness_digit_check():
 
     bad_missing, nat3 = check_two_witness_digits("4521", "bill check karo")
     assert bad_missing is False and nat3 is None
+
+
+def test_all_sample_jsonl_examples(pipe: BhashaPipeline):
+    import json
+    from pathlib import Path
+
+    sample_path = Path("data/sample.jsonl")
+    records = [
+        json.loads(line)
+        for line in sample_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(records) == 10
+    for rec in records:
+        res = pipe.predict_text(
+            rec["transcript"],
+            rec["language_pair"],
+            rec.get("reference_date", REF_WED),
+        )
+        assert res.intent == rec["intent"], f"{rec['id']}: intent {res.intent} != {rec['intent']}"
+        assert res.status.value == rec["expected_status"], (
+            f"{rec['id']}: status {res.status.value} != {rec['expected_status']}"
+        )
+        assert res.slots == rec["slots"], f"{rec['id']}: slots {res.slots} != {rec['slots']}"
+        assert set(rec.get("negated_actions", [])).issubset(set(res.negated_actions)), (
+            f"{rec['id']}: negated {res.negated_actions} missing {rec.get('negated_actions')}"
+        )

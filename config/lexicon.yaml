@@ -265,6 +265,11 @@ actions:
     - "appointment cancel"
     - "cancel booking"
     - "booking cancel"
+    - "cancel cheyyi"
+    - "cancel karo"
+    - "cancel karna"
+    - "cancel cheyali"
+    - "cancel cheyyandi"
     - "अपॉइंटमेंट कैंसिल"
     - "అపాయింట్మెంట్ క్యాన్సిల్"
   FIND_OFFICE:

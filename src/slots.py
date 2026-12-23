@@ -316,13 +316,13 @@ def _extract_ids(
 
     occupied_spans: list[tuple[int, int]] = list(date_spans)
 
-    # 1. Explicit prefixed alphanumeric IDs (APP-1024, APT-009, CON-1234)
-    for m in re.finditer(r"\b(APP|APPL)[- ]?([A-Za-z0-9]{2,12})\b", transcript, re.IGNORECASE):
+    # 1. Explicit prefixed alphanumeric IDs (APP-1024, APT-009); suffix must contain at least one digit.
+    for m in re.finditer(r"\b(APP|APPL)[- ]?((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12})\b", transcript, re.IGNORECASE):
         val = f"{m.group(1).upper()}-{m.group(2)}" if "-" in m.group(0) or " " in m.group(0) else m.group(0).upper()
         app_cands.append(_Candidate(value=val, start=m.start(), end=m.end(), source="prefix"))
         occupied_spans.append((m.start(), m.end()))
 
-    for m in re.finditer(r"\b(APT|APPT)[- ]?([A-Za-z0-9]{2,12})\b", transcript, re.IGNORECASE):
+    for m in re.finditer(r"\b(APT|APPT)[- ]?((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{2,12})\b", transcript, re.IGNORECASE):
         val = f"{m.group(1).upper()}-{m.group(2)}" if "-" in m.group(0) or " " in m.group(0) else m.group(0).upper()
         apt_cands.append(_Candidate(value=val, start=m.start(), end=m.end(), source="prefix"))
         occupied_spans.append((m.start(), m.end()))
