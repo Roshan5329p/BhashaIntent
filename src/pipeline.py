@@ -29,6 +29,7 @@ from src.schemas import (
     TimingsMs,
 )
 from src.slots import load_lexicon
+from src.translate import translate_to_english
 
 
 class BhashaPipeline:
@@ -91,6 +92,16 @@ class BhashaPipeline:
             return None
         ctx_dict = context.model_dump() if context is not None else None
         return self.neural_nlu.predict(text, context=ctx_dict)
+
+    def _attach_translation(
+        self, resp: PredictResponse, text: str, language_pair: str
+    ) -> float:
+        """Translate original input to English without altering NLU outputs."""
+        tr = translate_to_english(text, language_pair=language_pair)
+        resp.english_translation = tr.english_translation
+        resp.translation_provider = tr.translation_provider
+        resp.translation_error = tr.translation_error
+        return tr.latency_ms
 
     def _error_response(
         self,
@@ -164,8 +175,11 @@ class BhashaPipeline:
             neural_pred=neural_pred,
         )
         nlu_ms = round((time.perf_counter() - t_nlu) * 1000.0, 2)
+        tr_ms = self._attach_translation(resp, text, language_pair)
         total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-        resp.timings_ms = TimingsMs(decode=0.0, asr=0.0, nlu=nlu_ms, total=total_ms)
+        resp.timings_ms = TimingsMs(
+            decode=0.0, asr=0.0, nlu=nlu_ms, translation=tr_ms, total=total_ms
+        )
         return resp
 
     def predict_audio(
@@ -287,8 +301,11 @@ class BhashaPipeline:
         decoded.cleanup()
 
         nlu_ms = round((time.perf_counter() - t_nlu) * 1000.0, 2)
+        tr_ms = self._attach_translation(resp, transcript, language_pair)
         total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-        resp.timings_ms = TimingsMs(decode=dec_ms, asr=asr_ms, nlu=nlu_ms, total=total_ms)
+        resp.timings_ms = TimingsMs(
+            decode=dec_ms, asr=asr_ms, nlu=nlu_ms, translation=tr_ms, total=total_ms
+        )
         return resp
 
     def health(self) -> HealthResponse:

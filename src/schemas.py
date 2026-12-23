@@ -51,6 +51,7 @@ class TimingsMs(BaseModel):
     decode: float | None = None
     asr: float | None = None
     nlu: float | None = None
+    translation: float | None = None
     total: float | None = None
 
 
@@ -65,6 +66,9 @@ class PredictResponse(BaseModel):
     input_type: Literal["microphone", "upload", "text"]
     status: StatusEnum
     transcript: str | None = None
+    english_translation: str | None = None
+    translation_provider: str | None = None
+    translation_error: str | None = None
     normalized_text: str | None = None
     language_pair: LanguagePairInfo
     intent: str | None = None

@@ -178,6 +178,9 @@
   const dismissErrorBtn = document.getElementById("dismissErrorBtn");
 
   const meaningStrip = document.getElementById("meaningStrip");
+  const translationBox = document.getElementById("translationBox");
+  const translationText = document.getElementById("translationText");
+  const translationBadge = document.getElementById("translationBadge");
 
   const resultCard = document.getElementById("resultCard");
   const stateIcon = document.getElementById("stateIcon");
@@ -459,6 +462,7 @@
     placeholder.className = "meaning-placeholder";
     placeholder.textContent = "Speak, upload audio, or type below to see highlighted action, slot, and negation spans.";
     meaningStrip.appendChild(placeholder);
+    resetTranslation();
 
     intentBadge.classList.add("is-hidden");
     intentBadge.textContent = "";
@@ -473,6 +477,36 @@
     receiptBox.classList.remove("is-entering");
 
     setCardState("idle");
+  }
+
+  function resetTranslation() {
+    if (!translationBox || !translationText || !translationBadge) return;
+    translationBox.classList.remove("is-error");
+    translationText.classList.add("is-placeholder");
+    translationText.textContent = "Natural English translation will appear here.";
+    translationBadge.classList.add("is-hidden");
+    translationBadge.textContent = "";
+  }
+
+  function renderTranslation(englishTranslation, translationError) {
+    if (!translationBox || !translationText || !translationBadge) return;
+    translationText.classList.remove("is-placeholder");
+    if (englishTranslation && String(englishTranslation).trim()) {
+      translationBox.classList.remove("is-error");
+      translationText.textContent = String(englishTranslation).trim();
+      translationBadge.textContent = "Translated";
+      translationBadge.classList.remove("is-hidden");
+    } else if (translationError && String(translationError).trim()) {
+      translationBox.classList.add("is-error");
+      translationText.textContent = String(translationError).trim();
+      translationBadge.textContent = "Unavailable";
+      translationBadge.classList.remove("is-hidden");
+    } else {
+      translationBox.classList.add("is-error");
+      translationText.textContent = "English translation unavailable for this input.";
+      translationBadge.textContent = "Unavailable";
+      translationBadge.classList.remove("is-hidden");
+    }
   }
 
   function getMissingRequiredForIntent(intent, slotMap) {
@@ -805,6 +839,7 @@
     state.pendingContext = null;
     updateContextBanner();
     renderMeaningStrip(response.transcript, response.evidence);
+    renderTranslation(response.english_translation, response.translation_error);
 
     if (response.intent) {
       intentBadge.textContent = response.intent;
