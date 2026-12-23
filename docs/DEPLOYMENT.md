@@ -5,7 +5,7 @@
 BhashaIntent runs as a decoupled HTTPS web frontend and Python FastAPI inference backend:
 
 - **Frontend (Static HTTPS):** Deployed on **Cloudflare Pages** directly from `Roshan5329p/BhashaIntent` (`main`, `root_dir: web`) as the single production frontend. `vercel.json` is also included if you later sign in to Vercel (remove the Pages project first to avoid duplicate production frontends).
-- **Backend (Docker HTTPS):** Ready-to-deploy `Dockerfile` + `.dockerignore` + `render.yaml` running FastAPI, `ffmpeg`, `faster-whisper` (`base`, CPU INT8), and the trained `intent-tfidf-v1.0` classifier (reproducible from tracked `data/train_text.jsonl`).
+- **Backend (Docker HTTPS):** Ready-to-deploy `Dockerfile` + `.dockerignore` + `render.yaml` running FastAPI, `ffmpeg`, `faster-whisper` (`tiny`, CPU INT8 for Render Free 512 MB RAM; `small` optional on 2 GB+ tiers), and the trained `intent-tfidf-v1.0` classifier (reproducible from tracked `data/train_text.jsonl`).
 
 > **Why HTTPS matters:** Browsers require a secure context (`https://` or `localhost`) for `navigator.mediaDevices.getUserMedia` microphone access. Both Cloudflare Pages and managed backend hosts (Render, Cloud Run, Railway) serve HTTPS automatically.
 
@@ -29,8 +29,8 @@ Once your FastAPI backend is live over HTTPS, you can connect the frontend in ei
 
 1. Go to Render → **New → Blueprint**.
 2. Select `https://github.com/Roshan5329p/BhashaIntent` (`main`).
-3. Render automatically reads `render.yaml`, builds `./Dockerfile`, configures env vars (`BHASHA_ASR_BACKEND=whisper`, `BHASHA_WHISPER_MODEL=base`, `BHASHA_DEVICE=cpu`, `BHASHA_COMPUTE_TYPE=int8`, `BHASHA_NLU_BACKEND=auto`, `BHASHA_CORS_ORIGINS=*`), and checks `/api/health`.
-4. Note: `plan: standard` (2 GB RAM) is recommended for `faster-whisper` + Python audio decoding.
+3. Render automatically reads `render.yaml`, builds `./Dockerfile`, configures env vars (`BHASHA_ASR_BACKEND=whisper`, `BHASHA_WHISPER_MODEL=tiny`, `BHASHA_DEVICE=cpu`, `BHASHA_COMPUTE_TYPE=int8`, `BHASHA_NLU_BACKEND=auto`, `BHASHA_CORS_ORIGINS=*`), and checks `/api/health`.
+4. Runs on `plan: free` ($0 / 512 MB RAM) with multilingual `faster-whisper-tiny`. Switch to `plan: standard` (2 GB RAM) and `BHASHA_WHISPER_MODEL=small` for higher accuracy on paid plans.
 
 ### Option 2 — Google Cloud Run
 

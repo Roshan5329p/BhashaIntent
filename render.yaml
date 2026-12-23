@@ -4,13 +4,14 @@ services:
     runtime: docker
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    # 2 GB RAM recommended for faster-whisper + Python audio decoding
-    plan: standard
+    # Free tier (512 MB RAM) runs faster-whisper-tiny (CPU INT8) + intent-tfidf-v1.0.
+    # For higher ASR accuracy on paid plans, switch to plan: standard (2 GB RAM) and BHASHA_WHISPER_MODEL: small.
+    plan: free
     envVars:
       - key: BHASHA_ASR_BACKEND
         value: whisper
       - key: BHASHA_WHISPER_MODEL
-        value: base
+        value: tiny
       - key: BHASHA_DEVICE
         value: cpu
       - key: BHASHA_COMPUTE_TYPE
