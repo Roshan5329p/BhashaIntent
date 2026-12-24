@@ -9,6 +9,7 @@ if ($cf) {
   $cfExe = $cf.Source
 } else {
   $candidates = @(
+    "$env:LOCALAPPDATA\cloudflared\cloudflared.exe",
     "C:\Program Files (x86)\cloudflared\cloudflared.exe",
     "C:\Program Files\cloudflared\cloudflared.exe"
   )
