@@ -131,7 +131,44 @@ Override with a comma-separated list if using a custom domain:
 $env:BHASHA_CORS_ORIGINS = "https://bhashaintent.pages.dev,https://yourdomain.com"
 ```
 
-## 8. Troubleshooting
+## 8. Automatic Startup on Windows Sign-In (Task Scheduler)
+
+You can configure BhashaIntent to launch silently in the background every time you sign into Windows — with **RTX 4050 GPU startup**, automatic **CPU fallback** if GPU initialization fails, **duplicate-process prevention**, **crash auto-restart with exponential backoff**, and **Cloudflare Tunnel auto-detection** (Named Tunnel if configured, otherwise Quick Tunnel with URL capture to `logs\tunnel_url.txt`).
+
+All 6 management commands (run from the repo folder in PowerShell):
+
+```powershell
+# 1. Enable automatic startup on sign-in (add -LocalMT for offline NLLB-200, -StartNow to launch immediately)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\install_autostart.ps1" -StartNow
+
+# 2. Start BhashaIntent manually (safe if already running — no duplicates)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\start_service.ps1"
+
+# 3. Stop BhashaIntent (supervisor + backend + tunnel)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\stop_service.ps1"
+
+# 4. Check service status (task, PIDs, /api/health, active tunnel URL)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\status_service.ps1"
+
+# 5. Disable automatic startup (stops service and removes Scheduled Task)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\uninstall_autostart.ps1"
+
+# 6. View logs (-Log all|supervisor|backend|tunnel, optional -Tail 80 or -Follow)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\scripts\view_logs.ps1" -Log all -Tail 40
+```
+
+### Named Tunnel vs Quick Tunnel
+
+- **Named Tunnel (recommended for a permanent public URL):** Requires a domain you own on Cloudflare DNS. Once configured via `cloudflared tunnel login` / `create` / `route dns`, either keep `~/.cloudflared/config.yml` or pass `-NamedTunnelName "bhashaintent-api" -NamedTunnelHostname "api.yourdomain.com"` to `install_autostart.ps1`. Then set `DEFAULT_STABLE_API_BASE = "https://api.yourdomain.com"` in `web/config.js` and push to `main` so new visitors connect automatically without typing a URL.
+- **Quick Tunnel fallback (default when no domain is configured):** Starts automatically with `--protocol http2`, writes the generated `https://*.trycloudflare.com` URL to `logs\tunnel_url.txt`, and prints the ready-to-open `https://bhashaintent.pages.dev/?api=...` link in `status_service.ps1`. Quick Tunnel URLs change whenever the laptop or tunnel restarts.
+- **Windows power/sleep note:** Automatic startup does **not** change your Windows sleep or power settings. If your laptop sleeps, closes its lid, or disconnects from Wi-Fi, the backend and tunnel pause and visitors see a clear offline message on `https://bhashaintent.pages.dev/`.
+
+### Private Config & Logs
+
+- Private service configuration (port, tunnel name, optional token file path) is stored outside Git at `%LOCALAPPDATA%\BhashaIntent\service_config.json`.
+- Logs (`supervisor.log`, `backend_stdout.log`, `backend_stderr.log`, `tunnel_stderr.log`, `tunnel_url.txt`, `service_state.json`) are stored locally in `logs/` (gitignored, auto-rotated above 5 MB).
+
+## 9. Troubleshooting
 
 - **`Backend offline` / tunnel unavailable:** Confirm Terminal 1 (`uvicorn`) is listening on `127.0.0.1:8000`, Terminal 2 (`cloudflared`) is still open, and the pasted URL matches the latest `trycloudflare.com` address (no trailing slash needed).
 - **CORS error in browser console:** Ensure `BHASHA_CORS_ORIGINS` includes your exact frontend origin (`https://bhashaintent.pages.dev`).

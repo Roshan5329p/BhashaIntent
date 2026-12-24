@@ -31,4 +31,4 @@ Write-Host "  https://bhashaintent.pages.dev/?api=https://<random>.trycloudflare
 Write-Host "[BhashaIntent] NOTE: Quick Tunnel URLs change on restart. Keep this laptop powered on and connected." -ForegroundColor Gray
 Write-Host ""
 
-& $cfExe tunnel --url "http://127.0.0.1:$Port"
+& $cfExe tunnel --protocol http2 --url "http://127.0.0.1:$Port"

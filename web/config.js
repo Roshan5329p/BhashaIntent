@@ -3,6 +3,10 @@
 
   const STORAGE_KEY = "bhasha_api_base";
 
+  // Set this to your permanent Named Cloudflare Tunnel hostname once configured,
+  // e.g. "https://api.yourdomain.com". Never put temporary *.trycloudflare.com URLs here.
+  const DEFAULT_STABLE_API_BASE = "";
+
   function normalizeBase(raw) {
     if (typeof raw !== "string") return null;
     const trimmed = raw.trim().replace(/\/+$/, "");
@@ -84,12 +88,17 @@
     resolved = readStoredBase();
   }
 
+  if (!resolved && !isSameOriginHost()) {
+    resolved = normalizeBase(DEFAULT_STABLE_API_BASE);
+  }
+
   if (resolved) {
     window.BHASHA_API_BASE = resolved;
   } else if (typeof window.BHASHA_API_BASE !== "string") {
     // Never hardcode temporary Quick Tunnel URLs.
     // On localhost / *.trycloudflare.com use same-origin "".
-    // On Cloudflare Pages pass ?api=https://<tunnel>.trycloudflare.com or use the Connect Backend bar.
+    // On Cloudflare Pages set DEFAULT_STABLE_API_BASE (for a Named Tunnel),
+    // pass ?api=https://<tunnel>.trycloudflare.com, or use the Connect Backend bar.
     window.BHASHA_API_BASE = "";
   }
 
@@ -99,5 +108,7 @@
     clearApiBase,
     normalizeBase,
     isSameOriginHost,
+    DEFAULT_STABLE_API_BASE,
+    hasStableDefault: Boolean(normalizeBase(DEFAULT_STABLE_API_BASE)),
   };
 })();

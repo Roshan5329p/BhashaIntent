@@ -37,3 +37,9 @@ data/unified/
 antigravity_master_prompt.md
 .DS_Store
 Thumbs.db
+
+# Runtime logs, PIDs & local service config
+logs/
+*.log
+*.pid
+service_config.local.json

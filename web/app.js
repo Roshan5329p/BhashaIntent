@@ -1048,7 +1048,7 @@
     } catch (_) {
       healthPill.classList.remove("is-checking", "is-ok", "is-degraded");
       healthPill.classList.add("is-offline");
-      healthText.textContent = "Backend offline · Set URL";
+      healthText.textContent = "Laptop backend offline · Set URL";
       if (backendConfigBar) {
         backendConfigBar.classList.remove("is-hidden");
         if (backendUrlInput && window.BhashaConfig) {
@@ -1324,13 +1324,14 @@
       renderGeneralTranslation(data);
       setCardState(data.status === "ok" ? "ready" : "error");
     } catch (err) {
-      const msg = err && err.message ? err.message : "Backend or Cloudflare Tunnel unreachable.";
-      setTrError(`Translation failed: ${msg}. Confirm your local backend & tunnel are running.`, true);
+      const msg = err && err.message ? err.message : "Host laptop backend unreachable.";
+      setTrError(`Laptop backend offline (${msg}). The host laptop may be asleep, disconnected, or the Quick Tunnel URL changed.`, true);
       if (trTranslatedText) {
         trTranslatedText.classList.remove("is-loading");
         trTranslatedText.classList.add("is-placeholder");
-        trTranslatedText.textContent = "Translation unavailable — backend offline or tunnel expired.";
+        trTranslatedText.textContent = "Translation unavailable — host laptop is offline, asleep, or tunnel URL changed.";
       }
+      if (backendConfigBar) backendConfigBar.classList.remove("is-hidden");
       setCardState("error", msg);
     } finally {
       if (trSubmitBtn) {
@@ -1368,7 +1369,8 @@
       setCardState(data.status === "ok" ? "ready" : "error");
     } catch (err) {
       const msg = err && err.message ? err.message : "Audio translation failed.";
-      setTrError(`Audio translation failed: ${msg}`);
+      setTrError(`Audio translation failed (${msg}). The host laptop may be offline, asleep, or the tunnel URL changed.`);
+      if (backendConfigBar) backendConfigBar.classList.remove("is-hidden");
       setCardState("error", msg);
     }
   }
