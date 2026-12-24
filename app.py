@@ -78,8 +78,16 @@ pipeline = BhashaPipeline()
 
 app = FastAPI(title="BhashaIntent", version="1.0.0")
 
-_cors_raw = os.getenv("BHASHA_CORS_ORIGINS", "*").strip()
-if _cors_raw == "*":
+_cors_raw = os.getenv("BHASHA_CORS_ORIGINS", "").strip()
+_cors_regex: str | None = None
+if not _cors_raw:
+    _allow_origins = [
+        "https://bhashaintent.pages.dev",
+        "http://127.0.0.1:8000",
+        "http://localhost:8000",
+    ]
+    _cors_regex = r"^https://([a-z0-9-]+\.)?bhashaintent\.pages\.dev$"
+elif _cors_raw == "*":
     _allow_origins = ["*"]
 else:
     _allow_origins = [o.strip() for o in _cors_raw.split(",") if o.strip()]
@@ -87,10 +95,23 @@ else:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allow_origins,
+    allow_origin_regex=_cors_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+@app.on_event("startup")
+def _maybe_preload_asr() -> None:
+    if os.getenv("BHASHA_PRELOAD_ASR", "").strip().lower() in {"1", "true", "yes"}:
+        ensure = getattr(pipeline.asr_adapter, "ensure_loaded", None)
+        if callable(ensure):
+            try:
+                ensure()
+            except Exception:
+                # Keep server booting cleanly; ASR errors surface on request.
+                pass
 
 if WEB_DIR.exists():
     app.mount("/web", StaticFiles(directory=str(WEB_DIR)), name="web")

@@ -176,7 +176,7 @@
           </div>
 
           <div class="status-spark-bar">
-            <div id="healthPill" class="health-pill is-checking" role="status" aria-live="polite">
+            <div id="healthPill" class="health-pill is-checking" role="status" aria-live="polite" tabindex="0" title="Click to configure backend URL">
               <span class="health-dot" aria-hidden="true"></span>
               <span id="healthText">Checking backend…</span>
             </div>
@@ -277,9 +277,29 @@
             </div>
           </form>
 
+          <div id="backendConfigBar" class="backend-config-bar is-hidden" role="region" aria-label="Backend URL configuration">
+            <div class="backend-config-row">
+              <input
+                id="backendUrlInput"
+                type="url"
+                class="backend-url-input"
+                placeholder="https://your-tunnel.trycloudflare.com"
+                autocomplete="off"
+              />
+              <button type="button" id="backendConnectBtn" class="btn btn-ink btn-sm">Connect</button>
+              <button type="button" id="backendResetBtn" class="btn btn-ghost btn-sm">Reset</button>
+            </div>
+            <p class="backend-config-note">
+              Enter your laptop's Cloudflare Tunnel HTTPS URL. Quick Tunnel URLs change on restart.
+            </p>
+          </div>
+
           <div id="trErrorBanner" class="error-banner is-hidden" role="alert">
             <div class="error-banner-content">
               <div id="trErrorText" class="error-banner-text"></div>
+              <div class="error-banner-actions">
+                <button type="button" id="trRetryBtn" class="btn btn-outline btn-sm is-hidden">Retry</button>
+              </div>
             </div>
           </div>
         </article>

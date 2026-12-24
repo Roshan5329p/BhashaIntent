@@ -17,6 +17,50 @@
     return null;
   }
 
+  function isSameOriginHost() {
+    const host = window.location.hostname;
+    return (
+      host === "127.0.0.1" ||
+      host === "localhost" ||
+      host.endsWith(".trycloudflare.com")
+    );
+  }
+
+  function readStoredBase() {
+    try {
+      return normalizeBase(window.localStorage.getItem(STORAGE_KEY));
+    } catch {
+      return null;
+    }
+  }
+
+  function setApiBase(raw) {
+    const clean = normalizeBase(raw);
+    if (!clean) return false;
+    window.BHASHA_API_BASE = clean;
+    try {
+      window.localStorage.setItem(STORAGE_KEY, clean);
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+    return true;
+  }
+
+  function clearApiBase() {
+    window.BHASHA_API_BASE = "";
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+  }
+
+  function getApiBase() {
+    const current = normalizeBase(window.BHASHA_API_BASE);
+    if (current) return current;
+    return isSameOriginHost() ? "" : "";
+  }
+
   let resolved = null;
   try {
     const params = new URLSearchParams(window.location.search);
@@ -37,24 +81,23 @@
   }
 
   if (!resolved) {
-    try {
-      resolved = normalizeBase(window.localStorage.getItem(STORAGE_KEY));
-    } catch {
-      resolved = null;
-    }
+    resolved = readStoredBase();
   }
 
   if (resolved) {
     window.BHASHA_API_BASE = resolved;
   } else if (typeof window.BHASHA_API_BASE !== "string") {
-    const host = window.location.hostname;
-    const isSameOriginHost =
-      host === "127.0.0.1" ||
-      host === "localhost" ||
-      host.endsWith(".onrender.com") ||
-      host.endsWith(".up.railway.app");
-    window.BHASHA_API_BASE = isSameOriginHost
-      ? ""
-      : "https://bhashaintent-api.onrender.com";
+    // Never hardcode temporary Quick Tunnel URLs.
+    // On localhost / *.trycloudflare.com use same-origin "".
+    // On Cloudflare Pages pass ?api=https://<tunnel>.trycloudflare.com or use the Connect Backend bar.
+    window.BHASHA_API_BASE = "";
   }
+
+  window.BhashaConfig = {
+    getApiBase,
+    setApiBase,
+    clearApiBase,
+    normalizeBase,
+    isSameOriginHost,
+  };
 })();

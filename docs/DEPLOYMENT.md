@@ -1,58 +1,139 @@
-# BhashaIntent Deployment Guide
+# BhashaIntent Deployment Guide (Local Windows RTX 4050 + Cloudflare Tunnel + Cloudflare Pages)
 
 ## Architecture
 
-BhashaIntent runs as a decoupled HTTPS web frontend and Python FastAPI inference backend:
+- **Frontend (Static HTTPS):** https://bhashaintent.pages.dev/ (Cloudflare Pages, deployed from `Roshan5329p/BhashaIntent`, `main`, `root_dir: web`).
+- **Backend (Local Windows Laptop):** FastAPI running on `http://127.0.0.1:8000` using your RTX 4050 (6 GB VRAM) with `faster-whisper` (`cuda`/`float16`) and CPU fallback (`cpu`/`int8`).
+- **Public HTTPS Bridge:** **Cloudflare Tunnel** (`cloudflared`) exposes *only* `http://127.0.0.1:8000` over HTTPS — no unrelated local services or router ports are opened.
+- **No Paid Hosting Required:** Uses your laptop for FastAPI + Whisper + NLU and Cloudflare Pages + optional free Workers AI / MyMemory for translation.
 
-- **Frontend (Static HTTPS):** Deployed on **Cloudflare Pages** directly from `Roshan5329p/BhashaIntent` (`main`, `root_dir: web`) as the single production frontend. `vercel.json` is also included if you later sign in to Vercel (remove the Pages project first to avoid duplicate production frontends).
-- **Backend (Docker HTTPS):** Ready-to-deploy `Dockerfile` + `.dockerignore` + `render.yaml` running FastAPI, `ffmpeg`, `faster-whisper` (`tiny`, CPU INT8 for Render Free 512 MB RAM; `small` optional on 2 GB+ tiers), and the trained `intent-tfidf-v1.0` classifier (reproducible from tracked `data/train_text.jsonl`).
+> **Important:** Your Windows laptop must remain **powered on, awake, and connected to the internet** while users access the live website through the tunnel. Quick Tunnel URLs (`https://*.trycloudflare.com`) change every time `cloudflared` restarts.
 
-> **Why HTTPS matters:** Browsers require a secure context (`https://` or `localhost`) for `navigator.mediaDevices.getUserMedia` microphone access. Both Cloudflare Pages and managed backend hosts (Render, Cloud Run, Railway) serve HTTPS automatically.
+---
 
-## Live URLs
+## 1. Initial Windows Setup (PowerShell)
 
-- **Frontend (Production HTTPS):** https://bhashaintent.pages.dev
-- **Backend (Production HTTPS):** https://bhashaintent-api.onrender.com (Render Blueprint `bhashaintent-api`, Docker, Free tier)
+Skip `git clone` if the repository is already on your laptop:
 
-## Connecting the Frontend to a Backend URL
+```powershell
+git clone https://github.com/Roshan5329p/BhashaIntent.git
+cd BhashaIntent
 
-Once your FastAPI backend is live over HTTPS, you can connect the frontend in either of two ways:
+py -3.10 -m venv .venv
 
-1. **Instant runtime override (no rebuild):** Open
-   `https://bhashaintent.pages.dev/?api=https://<your-backend-host>`
-   (persisted safely in `localStorage` under `bhasha_api_base`).
-2. **Permanent default:** Configured in `web/config.js` as `https://bhashaintent-api.onrender.com` for external static hosts (same-origin on `localhost`, `127.0.0.1`, `*.onrender.com`, and `*.up.railway.app`). Pushing to `main` redeploys Cloudflare Pages automatically.
-
-## Deploying the Python Backend
-
-### Option 1 — Render (`render.yaml`, recommended)
-
-1. Go to Render → **New → Blueprint**.
-2. Select `https://github.com/Roshan5329p/BhashaIntent` (`main`).
-3. Render automatically reads `render.yaml`, builds `./Dockerfile`, configures env vars (`BHASHA_ASR_BACKEND=whisper`, `BHASHA_WHISPER_MODEL=tiny`, `BHASHA_DEVICE=cpu`, `BHASHA_COMPUTE_TYPE=int8`, `BHASHA_NLU_BACKEND=auto`, `BHASHA_CORS_ORIGINS=*`), and checks `/api/health`.
-4. Runs on `plan: free` ($0 / 512 MB RAM) with multilingual `faster-whisper-tiny`. Switch to `plan: standard` (2 GB RAM) and `BHASHA_WHISPER_MODEL=small` for higher accuracy on paid plans.
-
-### Option 2 — Google Cloud Run
-
-```bash
-gcloud run deploy bhashaintent-api \
-  --source . \
-  --region asia-south1 \
-  --memory 2Gi \
-  --cpu 2 \
-  --allow-unauthenticated
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-> **Optional XLM-R checkpoint:** The fine-tuned `models/multitask_nlu/` checkpoint (`multitask-xlmr-v1`) is ~1.08 GB and gitignored. To run it on Cloud Run, Render, or Railway instead of `intent-tfidf-v1.0`, host the weights externally (e.g. Hugging Face Hub or cloud object storage), download them at container build/start time, and allocate at least `4Gi` RAM.
+## 2. Download Speech (and Optional Local MT) Models
 
-### Option 3 — Railway
+```powershell
+# Download Whisper speech recognition model (defaults to `small`)
+.\.venv\Scripts\python.exe scripts\download_models.py --backend whisper
 
-Upgrade the Railway plan or free an unused project slot, then create a new service from `Roshan5329p/BhashaIntent` (`main`), set health check path to `/api/health`, and generate a public HTTPS domain.
+# Optional: pre-download NLLB-200-distilled-600M for offline local translation (~2.4 GB disk, ~1.2 GB VRAM fp16)
+.\.venv\Scripts\python.exe scripts\download_models.py --backend nllb
+```
 
-## Alternative Frontend Hosting (Vercel)
+## 3. Start Backend (Terminal 1)
 
-`vercel.json` configures `outputDirectory: "web"` and `cleanUrls: true`. Once authenticated with Vercel, either:
-- Leave `web/config.js` pointing at the HTTPS backend URL, or
-- Add a `/api/:path*` rewrite in `vercel.json` to proxy API traffic through Vercel.
+### Option A — RTX 4050 GPU (Recommended: ~5× faster & lower RAM than CPU)
 
-Avoid deploying duplicate production frontends simultaneously.
+```powershell
+.\scripts\start_backend_gpu.ps1
+```
+
+Or run the commands manually:
+
+```powershell
+$env:BHASHA_ASR_BACKEND = "whisper"
+$env:BHASHA_WHISPER_MODEL = "small"
+$env:BHASHA_DEVICE = "cuda"
+$env:BHASHA_COMPUTE_TYPE = "float16"
+$env:BHASHA_PRELOAD_ASR = "1"
+$env:BHASHA_NLU_BACKEND = "auto"
+
+.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+To run **local offline NLLB-200-distilled-600M** on your GPU instead of the remote Workers AI translator:
+
+```powershell
+.\scripts\start_backend_gpu.ps1 -LocalMT
+```
+
+### Option B — CPU Fallback
+
+```powershell
+.\scripts\start_backend_cpu.ps1
+```
+
+Or manually:
+
+```powershell
+$env:BHASHA_ASR_BACKEND = "whisper"
+$env:BHASHA_WHISPER_MODEL = "tiny"
+$env:BHASHA_DEVICE = "cpu"
+$env:BHASHA_COMPUTE_TYPE = "int8"
+
+.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+## 4. Install & Start Cloudflare Quick Tunnel (Terminal 2)
+
+```powershell
+winget install --id Cloudflare.cloudflared --exact
+cloudflared --version
+```
+
+Start the tunnel:
+
+```powershell
+.\scripts\start_tunnel.ps1
+# or directly:
+cloudflared tunnel --url http://localhost:8000
+```
+
+Copy the printed `https://<random-id>.trycloudflare.com` URL.
+
+## 5. Connect the Cloudflare Pages Frontend
+
+**Quick Tunnel URLs are never hardcoded in git.** Connect `https://bhashaintent.pages.dev/` in either way:
+
+1. **Direct link (saves to browser `localStorage`):**
+   `https://bhashaintent.pages.dev/?api=https://<random-id>.trycloudflare.com`
+2. **In-app Backend Connection bar:**
+   Click the status pill (`Backend offline` / `Ready`) at the top of the page, paste the `https://<random-id>.trycloudflare.com` URL, and click **Connect**.
+
+## 6. Stable Public Demo (Named Cloudflare Tunnel with Your Own Domain)
+
+When you own a domain on Cloudflare DNS:
+
+```powershell
+cloudflared tunnel login
+cloudflared tunnel create bhashaintent-api
+cloudflared tunnel route dns bhashaintent-api api.yourdomain.com
+cloudflared tunnel run --url http://127.0.0.1:8000 bhashaintent-api
+```
+
+Then either set `window.BHASHA_API_BASE = "https://api.yourdomain.com";` in `web/config.js` and push to `main` (Cloudflare Pages redeploys automatically), or share `https://bhashaintent.pages.dev/?api=https://api.yourdomain.com`.
+
+## 7. CORS Configuration
+
+By default (`BHASHA_CORS_ORIGINS` unset), `app.py` explicitly allows:
+- `https://bhashaintent.pages.dev`
+- `https://*.bhashaintent.pages.dev` (preview deployments)
+- `http://127.0.0.1:8000` and `http://localhost:8000`
+
+Override with a comma-separated list if using a custom domain:
+
+```powershell
+$env:BHASHA_CORS_ORIGINS = "https://bhashaintent.pages.dev,https://yourdomain.com"
+```
+
+## 8. Troubleshooting
+
+- **`Backend offline` / tunnel unavailable:** Confirm Terminal 1 (`uvicorn`) is listening on `127.0.0.1:8000`, Terminal 2 (`cloudflared`) is still open, and the pasted URL matches the latest `trycloudflare.com` address (no trailing slash needed).
+- **CORS error in browser console:** Ensure `BHASHA_CORS_ORIGINS` includes your exact frontend origin (`https://bhashaintent.pages.dev`).
+- **Microphone blocked:** Microphone access requires HTTPS (`https://bhashaintent.pages.dev/`) or `http://localhost:8000`.
+- **CUDA error on startup:** Fall back cleanly with `.\scripts\start_backend_cpu.ps1`.

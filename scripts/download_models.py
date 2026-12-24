@@ -76,13 +76,23 @@ def download_flex(
     print(f"[flex] Snapshot downloaded (sha={resolved_sha}). Manifest written to {manifest_path}.")
 
 
+def download_nllb(model_id: str = "facebook/nllb-200-distilled-600M") -> None:
+    """Download/verify facebook/nllb-200-distilled-600M for local offline translation."""
+    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+    print(f"[nllb] Downloading/verifying '{model_id}'...")
+    AutoTokenizer.from_pretrained(model_id)
+    AutoModelForSeq2SeqLM.from_pretrained(model_id)
+    print(f"[nllb] Model '{model_id}' is ready.")
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Download BhashaIntent ASR models.")
+    parser = argparse.ArgumentParser(description="Download BhashaIntent ASR/MT models.")
     parser.add_argument(
         "--backend",
-        choices=["whisper", "flex", "all"],
+        choices=["whisper", "flex", "nllb", "all"],
         default="whisper",
-        help="Which ASR backend(s) to download.",
+        help="Which model backend(s) to download.",
     )
     parser.add_argument(
         "--whisper-model",
@@ -129,6 +139,9 @@ def main() -> int:
             model_id=args.flex_model,
             revision=args.flex_revision,
         )
+
+    if args.backend in ("nllb", "all"):
+        download_nllb(os.getenv("BHASHA_NLLB_MODEL", "facebook/nllb-200-distilled-600M"))
 
     return 0
 

@@ -1091,6 +1091,61 @@ body {
   color: var(--muted);
 }
 
+.tr-output-text.is-loading {
+  color: var(--muted);
+  animation: trPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes trPulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.health-pill {
+  cursor: pointer;
+}
+
+.backend-config-bar {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #F8FAFC;
+  border: 1px dashed var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.backend-config-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.backend-url-input {
+  flex: 1 1 220px;
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.backend-config-note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-output-text.is-loading {
+    animation: none !important;
+  }
+}
+
 .tr-meta-note {
   margin-top: auto;
   font-size: 0.72rem;

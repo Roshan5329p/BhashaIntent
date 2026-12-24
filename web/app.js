@@ -2,8 +2,13 @@
   "use strict";
 
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-  const API_BASE = String(window.BHASHA_API_BASE || "").replace(/\/+$/, "");
-  const apiUrl = (path) => `${API_BASE}${path}`;
+  const apiUrl = (path) => {
+    const base =
+      window.BhashaConfig && typeof window.BhashaConfig.getApiBase === "function"
+        ? window.BhashaConfig.getApiBase()
+        : String(window.BHASHA_API_BASE || "").replace(/\/+$/, "");
+    return `${base}${path}`;
+  };
 
   const SLOT_ENUMS = {
     service: ["electricity", "water", "property_tax", "gas"],
@@ -1043,7 +1048,13 @@
     } catch (_) {
       healthPill.classList.remove("is-checking", "is-ok", "is-degraded");
       healthPill.classList.add("is-offline");
-      healthText.textContent = "Backend offline";
+      healthText.textContent = "Backend offline · Set URL";
+      if (backendConfigBar) {
+        backendConfigBar.classList.remove("is-hidden");
+        if (backendUrlInput && window.BhashaConfig) {
+          backendUrlInput.value = window.BhashaConfig.getApiBase() || "";
+        }
+      }
     }
   }
 
@@ -1167,6 +1178,12 @@
   const trSubmitBtn = document.getElementById("trSubmitBtn");
   const trErrorBanner = document.getElementById("trErrorBanner");
   const trErrorText = document.getElementById("trErrorText");
+  const trRetryBtn = document.getElementById("trRetryBtn");
+  const backendConfigBar = document.getElementById("backendConfigBar");
+  const backendUrlInput = document.getElementById("backendUrlInput");
+  const backendConnectBtn = document.getElementById("backendConnectBtn");
+  const backendResetBtn = document.getElementById("backendResetBtn");
+  let lastTrRequest = null;
   const trDetectedBadge = document.getElementById("trDetectedBadge");
   const trOriginalText = document.getElementById("trOriginalText");
   const trTargetBadge = document.getElementById("trTargetBadge");
@@ -1221,14 +1238,16 @@
     trTargetBadge.textContent = LANG_LABELS[trTargetSelect.value] || "English";
   }
 
-  function setTrError(msg) {
+  function setTrError(msg, showRetry = false) {
     if (!trErrorBanner || !trErrorText) return;
     if (msg) {
       trErrorText.textContent = msg;
       trErrorBanner.classList.remove("is-hidden");
+      if (trRetryBtn) trRetryBtn.classList.toggle("is-hidden", !showRetry);
     } else {
       trErrorText.textContent = "";
       trErrorBanner.classList.add("is-hidden");
+      if (trRetryBtn) trRetryBtn.classList.add("is-hidden");
     }
   }
 
@@ -1244,8 +1263,9 @@
     if (data.status === "error" || !data.translated_text) {
       const errMsg =
         (data.error && data.error.message) || "Translation failed. Please retry.";
-      setTrError(errMsg);
+      setTrError(errMsg, true);
       if (trTranslatedText) {
+        trTranslatedText.classList.remove("is-loading");
         trTranslatedText.classList.add("is-placeholder");
         trTranslatedText.textContent = "Translation unavailable.";
       }
@@ -1254,6 +1274,7 @@
     }
     setTrError("");
     if (trTranslatedText) {
+      trTranslatedText.classList.remove("is-loading");
       trTranslatedText.classList.remove("is-placeholder");
       trTranslatedText.textContent = data.translated_text;
     }
@@ -1276,8 +1297,17 @@
       setTrError("Please enter text to translate.");
       return;
     }
+    lastTrRequest = { type: "text", text: clean };
     setTrError("");
-    if (trSubmitBtn) trSubmitBtn.disabled = true;
+    if (trSubmitBtn) {
+      trSubmitBtn.disabled = true;
+      trSubmitBtn.textContent = "Translating…";
+    }
+    if (trTranslatedText) {
+      trTranslatedText.classList.add("is-loading");
+      trTranslatedText.classList.remove("is-placeholder");
+      trTranslatedText.textContent = "Translating…";
+    }
     setCardState("processing", "Translating text…");
     try {
       const res = await fetch(apiUrl("/api/translate-text"), {
@@ -1294,11 +1324,19 @@
       renderGeneralTranslation(data);
       setCardState(data.status === "ok" ? "ready" : "error");
     } catch (err) {
-      const msg = err && err.message ? err.message : "Network error during translation.";
-      setTrError(`Translation failed: ${msg}`);
+      const msg = err && err.message ? err.message : "Backend or Cloudflare Tunnel unreachable.";
+      setTrError(`Translation failed: ${msg}. Confirm your local backend & tunnel are running.`, true);
+      if (trTranslatedText) {
+        trTranslatedText.classList.remove("is-loading");
+        trTranslatedText.classList.add("is-placeholder");
+        trTranslatedText.textContent = "Translation unavailable — backend offline or tunnel expired.";
+      }
       setCardState("error", msg);
     } finally {
-      if (trSubmitBtn) trSubmitBtn.disabled = false;
+      if (trSubmitBtn) {
+        trSubmitBtn.disabled = false;
+        trSubmitBtn.textContent = "Translate →";
+      }
     }
   }
 
@@ -1426,6 +1464,45 @@
         trCopyBtn.textContent = "Copy failed";
         window.setTimeout(() => { trCopyBtn.textContent = "Copy"; }, 1400);
       }
+    });
+  }
+  if (trRetryBtn) {
+    trRetryBtn.addEventListener("click", () => {
+      if (!lastTrRequest) return;
+      if (lastTrRequest.type === "text") submitGeneralTextTranslation(lastTrRequest.text);
+      else if (lastTrRequest.type === "audio") submitGeneralAudioTranslation(lastTrRequest.blob, lastTrRequest.inputType);
+    });
+  }
+  if (healthPill && backendConfigBar) {
+    const toggleConfig = () => {
+      backendConfigBar.classList.toggle("is-hidden");
+      if (backendUrlInput && window.BhashaConfig) {
+        backendUrlInput.value = window.BhashaConfig.getApiBase() || "";
+      }
+    };
+    healthPill.addEventListener("click", toggleConfig);
+    healthPill.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleConfig(); }
+    });
+  }
+  if (backendConnectBtn && backendUrlInput && window.BhashaConfig) {
+    backendConnectBtn.addEventListener("click", () => {
+      const ok = window.BhashaConfig.setApiBase(backendUrlInput.value);
+      if (!ok) {
+        setTrError("Enter a valid https:// Cloudflare Tunnel URL (or http://localhost:8000).", false);
+        return;
+      }
+      setTrError("");
+      fetchHealth();
+      fetchExamples();
+    });
+  }
+  if (backendResetBtn && window.BhashaConfig) {
+    backendResetBtn.addEventListener("click", () => {
+      window.BhashaConfig.clearApiBase();
+      if (backendUrlInput) backendUrlInput.value = "";
+      fetchHealth();
+      fetchExamples();
     });
   }
 
