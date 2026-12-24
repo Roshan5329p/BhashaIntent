@@ -26,13 +26,21 @@
     return (
       host === "127.0.0.1" ||
       host === "localhost" ||
+      host === "bhashaintent.pages.dev" ||
+      host.endsWith(".bhashaintent.pages.dev") ||
       host.endsWith(".trycloudflare.com")
     );
   }
 
   function readStoredBase() {
     try {
-      return normalizeBase(window.localStorage.getItem(STORAGE_KEY));
+      const val = normalizeBase(window.localStorage.getItem(STORAGE_KEY));
+      // Auto-clear stale temporary Quick Tunnel URLs so visitors always use the cloud backend.
+      if (val && val.includes(".trycloudflare.com")) {
+        window.localStorage.removeItem(STORAGE_KEY);
+        return null;
+      }
+      return val;
     } catch {
       return null;
     }

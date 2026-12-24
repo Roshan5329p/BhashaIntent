@@ -8,11 +8,46 @@ A voice interface for public-service requests in **Telugu-English (`te-en`)** an
 
 ---
 
+## Live Cloud-Hosted App (No Laptop Required)
+
+- **Live Website:** https://bhashaintent.pages.dev/
+- **Architecture:** 100% serverless on **Cloudflare Pages** + **Pages Functions** (`web/functions/api/*`) + **Workers AI Free tier** (`env.AI` binding in `web/wrangler.jsonc`).
+- **No laptop, RTX 4050, Render server, Cloudflare Tunnel, or manual API URL is required.**
+
+### Cloud Models & Free-Tier Cost Controls
+| Capability | Cloudflare Workers AI Model (Free Plan) | Limits / Safeguards |
+|---|---|---|
+| **Multilingual Translation (`hi↔en`, `te↔en`, `hi↔te`, Hinglish/Tenglish)** | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | Max `800` chars text, `8 KB` JSON body, `temperature: 0`, no paid fallback |
+| **Speech-to-Text (Mic & Audio Upload)** | `@cf/openai/whisper-large-v3-turbo` (fallback: `@cf/openai/whisper`) | Max `3 MB` / `20s` recording, chunked base64 encoding, empty-speech rejection |
+| **Structured Public-Service NLU & Policy** | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` + deterministic JS schema validator | Exact `config/schema.yaml` enums, leading-zero ID preservation, clarification & `SIMULATED` receipt (`crypto.randomUUID()`) |
+| **Daily Quota Handling** | Workers AI Free plan (**10,000 Neurons/day**, resets `00:00 UTC`) | Detects HTTP 429 / quota exhaustion and returns a clear user-facing message (no paid overage) |
+
+### Cloud Deployment Commands
+Pushing to `main` automatically builds and deploys `web/` + `web/functions/` via Cloudflare Pages Git integration. For manual CLI deployment:
+
+```powershell
+# Deploy static UI + Pages Functions directly with Wrangler
+npx wrangler pages deploy web --project-name bhashaintent --branch main
+```
+
+### Cloud API Endpoints (Same-Origin `/api/*`)
+- `GET /api/health` — Workers AI binding readiness (`asr_backend: "cf-whisper"`)
+- `GET /api/examples` — Multilingual demo utterances
+- `POST /api/translate-text` — Everyday Hindi / Telugu / English / Hinglish / Tenglish translation
+- `POST /api/translate-audio` — Whisper speech-to-text + translation
+- `POST /api/predict-text` — Public-service intent, slots, negation, English translation & clarification policy
+- `POST /api/predict` — Whisper speech-to-text + public-service NLU
+- `POST /api/simulate` — Deterministic slot/confirmation validation + `SIM-XXXXXXXX` receipt
+
+*(The optional local Python/FastAPI backend in `app.py` and Windows startup scripts in `scripts/` remain available for offline research, local GPU benchmarking, and model training.)*
+
+---
+
 ## Demo Link & Status
 
-- **Public Demo Link:** `pending` (local demo ready on `http://127.0.0.1:8000`; public HTTPS tunnel / cloud hosting requires explicit team approval).
-- **Primary ASR (`bodhan-ai/indic-transcribe-flex`):** Adapter implemented (`src/asr/flex.py`); awaiting Hugging Face access token (`HF_TOKEN`).
-- **Active CPU ASR Fallback (`faster-whisper` `small`, INT8):** Downloaded and verified locally.
+- **Public Cloud Demo Link:** https://bhashaintent.pages.dev/ (live, serverless, zero laptop dependency)
+- **Primary Local ASR (`bodhan-ai/indic-transcribe-flex`):** Adapter implemented (`src/asr/flex.py`); awaiting Hugging Face access token (`HF_TOKEN`) for optional offline use.
+- **Local CPU/GPU ASR Fallback (`faster-whisper` `small`):** Downloaded and verified locally for offline dev.
 - **Human Speech Evaluation (`data/dev.jsonl`, `data/test.jsonl`):** `pending` — awaiting human speaker recordings via `docs/scenario_cards.md`.
 
 ---

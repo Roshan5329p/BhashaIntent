@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+  const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
   const apiUrl = (path) => {
     const base =
       window.BhashaConfig && typeof window.BhashaConfig.getApiBase === "function"
@@ -1048,13 +1048,7 @@
     } catch (_) {
       healthPill.classList.remove("is-checking", "is-ok", "is-degraded");
       healthPill.classList.add("is-offline");
-      healthText.textContent = "Laptop backend offline · Set URL";
-      if (backendConfigBar) {
-        backendConfigBar.classList.remove("is-hidden");
-        if (backendUrlInput && window.BhashaConfig) {
-          backendUrlInput.value = window.BhashaConfig.getApiBase() || "";
-        }
-      }
+      healthText.textContent = "Cloud API unavailable · Retry";
     }
   }
 
@@ -1324,14 +1318,13 @@
       renderGeneralTranslation(data);
       setCardState(data.status === "ok" ? "ready" : "error");
     } catch (err) {
-      const msg = err && err.message ? err.message : "Host laptop backend unreachable.";
-      setTrError(`Laptop backend offline (${msg}). The host laptop may be asleep, disconnected, or the Quick Tunnel URL changed.`, true);
+      const msg = err && err.message ? err.message : "Cloud translation service unavailable.";
+      setTrError(`Translation failed (${msg}). Please retry in a moment.`, true);
       if (trTranslatedText) {
         trTranslatedText.classList.remove("is-loading");
         trTranslatedText.classList.add("is-placeholder");
-        trTranslatedText.textContent = "Translation unavailable — host laptop is offline, asleep, or tunnel URL changed.";
+        trTranslatedText.textContent = "Translation unavailable — please retry.";
       }
-      if (backendConfigBar) backendConfigBar.classList.remove("is-hidden");
       setCardState("error", msg);
     } finally {
       if (trSubmitBtn) {
@@ -1344,7 +1337,7 @@
   async function submitGeneralAudioTranslation(blobOrFile, inputType) {
     if (!blobOrFile) return;
     if (blobOrFile.size > MAX_UPLOAD_BYTES) {
-      setTrError("INVALID_AUDIO: Audio file exceeds the 5 MB limit.");
+      setTrError("INVALID_AUDIO: Audio file exceeds the 3 MB free-tier cloud limit (~20s recording).");
       return;
     }
     setTrError("");
@@ -1369,8 +1362,7 @@
       setCardState(data.status === "ok" ? "ready" : "error");
     } catch (err) {
       const msg = err && err.message ? err.message : "Audio translation failed.";
-      setTrError(`Audio translation failed (${msg}). The host laptop may be offline, asleep, or the tunnel URL changed.`);
-      if (backendConfigBar) backendConfigBar.classList.remove("is-hidden");
+      setTrError(`Audio translation failed (${msg}). Please retry or use a shorter clip.`);
       setCardState("error", msg);
     }
   }
