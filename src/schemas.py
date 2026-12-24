@@ -126,6 +126,27 @@ class SimulateResponse(BaseModel):
     disclaimer: str = "SIMULATED — Fictional public service action. No real payment or government API call occurred."
 
 
+class TranslateTextRequest(BaseModel):
+    text: str
+    source_lang: Literal["auto", "hi", "te", "en"] = "auto"
+    target_lang: Literal["hi", "te", "en"] = "en"
+
+
+class TranslateResponse(BaseModel):
+    schema_version: str = "1.0"
+    request_id: str
+    input_type: Literal["text", "microphone", "upload"]
+    status: Literal["ok", "error"]
+    original_text: str | None = None
+    translated_text: str | None = None
+    source_lang: str = "auto"
+    detected_source_lang: str | None = None
+    target_lang: str = "en"
+    provider: str | None = None
+    timings_ms: TimingsMs = Field(default_factory=TimingsMs)
+    error: ErrorDetail | None = None
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok", "degraded"]
     ready: bool

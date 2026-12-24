@@ -1152,9 +1152,287 @@
     HELP: { "hi-en": "Tum kya kya kar sakte ho? Help chahiye", "te-en": "Em services support chestaru? Help cheppandi" },
   };
 
+  const modeTranslatorTab = document.getElementById("modeTranslatorTab");
+  const modeServicesTab = document.getElementById("modeServicesTab");
+  const headerModePill = document.getElementById("headerModePill");
+  const translatorModePanel = document.getElementById("translatorModePanel");
+  const servicesModePanel = document.getElementById("servicesModePanel");
+
+  const trSourceSelect = document.getElementById("trSourceSelect");
+  const trTargetSelect = document.getElementById("trTargetSelect");
+  const trSwapBtn = document.getElementById("trSwapBtn");
+  const generalTranslateForm = document.getElementById("generalTranslateForm");
+  const trInput = document.getElementById("trInput");
+  const trClearBtn = document.getElementById("trClearBtn");
+  const trSubmitBtn = document.getElementById("trSubmitBtn");
+  const trErrorBanner = document.getElementById("trErrorBanner");
+  const trErrorText = document.getElementById("trErrorText");
+  const trDetectedBadge = document.getElementById("trDetectedBadge");
+  const trOriginalText = document.getElementById("trOriginalText");
+  const trTargetBadge = document.getElementById("trTargetBadge");
+  const trTranslatedText = document.getElementById("trTranslatedText");
+  const trCopyBtn = document.getElementById("trCopyBtn");
+  const trMetaNote = document.getElementById("trMetaNote");
+  const trStartersGrid = document.getElementById("trStartersGrid");
+
+  const LANG_LABELS = {
+    auto: "Auto-detect",
+    hi: "Hindi (हिन्दी)",
+    te: "Telugu (తెలుగు)",
+    en: "English",
+  };
+
+  const EVERYDAY_STARTERS = [
+    { topic: "Education", src: "hi", tgt: "en", text: "कल मेरा कॉलेज का exam है, बहुत डर लग रहा है।" },
+    { topic: "Work", src: "hi", tgt: "te", text: "मेरा laptop आज office meeting में freeze हो गया।" },
+    { topic: "Travel", src: "en", tgt: "hi", text: "Where is the nearest metro station? I don't want to miss my train." },
+    { topic: "Food", src: "en", tgt: "te", text: "Please don't add too much spice to the biryani." },
+    { topic: "Family", src: "te", tgt: "en", text: "అమ్మకు ఈరోజు కొంచెం జ్వరం ఉంది, ఆసుపత్రికి తీసుకెళ్లాలి." },
+    { topic: "Shopping", src: "te", tgt: "en", text: "Ee shoes ki 20% discount unda, leka full price ah?" },
+    { topic: "Casual", src: "te", tgt: "hi", text: "నేను ఈ weekend నా friends తో movie కి వెళ్తున్నాను." },
+  ];
+
+  let appMode = "translator";
+
+  function setAppMode(mode) {
+    appMode = mode === "services" ? "services" : "translator";
+    if (translatorModePanel) translatorModePanel.classList.toggle("is-hidden", appMode !== "translator");
+    if (servicesModePanel) servicesModePanel.classList.toggle("is-hidden", appMode !== "services");
+    if (modeTranslatorTab) {
+      const active = appMode === "translator";
+      modeTranslatorTab.classList.toggle("is-active", active);
+      modeTranslatorTab.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    if (modeServicesTab) {
+      const active = appMode === "services";
+      modeServicesTab.classList.toggle("is-active", active);
+      modeServicesTab.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    if (headerModePill) {
+      headerModePill.textContent =
+        appMode === "translator"
+          ? "General Translator · Hindi / Telugu / English"
+          : "Public Services · Simulated";
+    }
+  }
+
+  function updateTrTargetBadge() {
+    if (!trTargetBadge || !trTargetSelect) return;
+    trTargetBadge.textContent = LANG_LABELS[trTargetSelect.value] || "English";
+  }
+
+  function setTrError(msg) {
+    if (!trErrorBanner || !trErrorText) return;
+    if (msg) {
+      trErrorText.textContent = msg;
+      trErrorBanner.classList.remove("is-hidden");
+    } else {
+      trErrorText.textContent = "";
+      trErrorBanner.classList.add("is-hidden");
+    }
+  }
+
+  function renderGeneralTranslation(data) {
+    if (trOriginalText) {
+      trOriginalText.classList.remove("is-placeholder");
+      trOriginalText.textContent = data.original_text || "";
+    }
+    if (trDetectedBadge) {
+      const det = data.detected_source_lang || data.source_lang || "auto";
+      trDetectedBadge.textContent = LANG_LABELS[det] || det;
+    }
+    if (data.status === "error" || !data.translated_text) {
+      const errMsg =
+        (data.error && data.error.message) || "Translation failed. Please retry.";
+      setTrError(errMsg);
+      if (trTranslatedText) {
+        trTranslatedText.classList.add("is-placeholder");
+        trTranslatedText.textContent = "Translation unavailable.";
+      }
+      if (trCopyBtn) trCopyBtn.disabled = true;
+      return;
+    }
+    setTrError("");
+    if (trTranslatedText) {
+      trTranslatedText.classList.remove("is-placeholder");
+      trTranslatedText.textContent = data.translated_text;
+    }
+    if (trTargetBadge) {
+      trTargetBadge.textContent = LANG_LABELS[data.target_lang] || data.target_lang;
+      trTargetBadge.title = data.provider ? `Provider: ${data.provider}` : "";
+    }
+    if (trCopyBtn) trCopyBtn.disabled = false;
+    if (trMetaNote) {
+      const ms = data.timings_ms && typeof data.timings_ms.translation === "number"
+        ? ` · ${data.timings_ms.translation.toFixed(0)} ms`
+        : "";
+      trMetaNote.textContent = `${data.provider || "translator"}${ms} · Independent of intent classifier`;
+    }
+  }
+
+  async function submitGeneralTextTranslation(text) {
+    const clean = String(text || "").trim();
+    if (!clean) {
+      setTrError("Please enter text to translate.");
+      return;
+    }
+    setTrError("");
+    if (trSubmitBtn) trSubmitBtn.disabled = true;
+    setCardState("processing", "Translating text…");
+    try {
+      const res = await fetch(apiUrl("/api/translate-text"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: clean,
+          source_lang: trSourceSelect ? trSourceSelect.value : "auto",
+          target_lang: trTargetSelect ? trTargetSelect.value : "en",
+        }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      renderGeneralTranslation(data);
+      setCardState(data.status === "ok" ? "ready" : "error");
+    } catch (err) {
+      const msg = err && err.message ? err.message : "Network error during translation.";
+      setTrError(`Translation failed: ${msg}`);
+      setCardState("error", msg);
+    } finally {
+      if (trSubmitBtn) trSubmitBtn.disabled = false;
+    }
+  }
+
+  async function submitGeneralAudioTranslation(blobOrFile, inputType) {
+    if (!blobOrFile) return;
+    if (blobOrFile.size > MAX_UPLOAD_BYTES) {
+      setTrError("INVALID_AUDIO: Audio file exceeds the 5 MB limit.");
+      return;
+    }
+    setTrError("");
+    setCardState("processing", "Transcribing & translating audio…");
+    const formData = new FormData();
+    const filename =
+      blobOrFile instanceof File && blobOrFile.name
+        ? blobOrFile.name
+        : `recording.${(blobOrFile.type || "webm").includes("ogg") ? "ogg" : "webm"}`;
+    formData.append("audio", blobOrFile, filename);
+    formData.append("source_lang", trSourceSelect ? trSourceSelect.value : "auto");
+    formData.append("target_lang", trTargetSelect ? trTargetSelect.value : "en");
+    formData.append("input_type", inputType);
+    try {
+      const res = await fetch(apiUrl("/api/translate-audio"), {
+        method: "POST",
+        body: formData,
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      renderGeneralTranslation(data);
+      setCardState(data.status === "ok" ? "ready" : "error");
+    } catch (err) {
+      const msg = err && err.message ? err.message : "Audio translation failed.";
+      setTrError(`Audio translation failed: ${msg}`);
+      setCardState("error", msg);
+    }
+  }
+
+  function renderEverydayStarters() {
+    if (!trStartersGrid) return;
+    trStartersGrid.replaceChildren();
+    for (const item of EVERYDAY_STARTERS) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tr-starter-btn";
+      const meta = document.createElement("div");
+      meta.className = "tr-starter-meta";
+      const topicTag = document.createElement("span");
+      topicTag.className = "pill-badge pill-lime";
+      topicTag.textContent = item.topic;
+      const dirTag = document.createElement("span");
+      dirTag.className = "pill-badge pill-gray";
+      dirTag.textContent = `${item.src} → ${item.tgt}`;
+      meta.appendChild(topicTag);
+      meta.appendChild(dirTag);
+      const body = document.createElement("span");
+      body.className = "tr-starter-text";
+      body.textContent = item.text;
+      btn.appendChild(meta);
+      btn.appendChild(body);
+      btn.addEventListener("click", () => {
+        if (trSourceSelect) trSourceSelect.value = item.src;
+        if (trTargetSelect) trTargetSelect.value = item.tgt;
+        updateTrTargetBadge();
+        if (trInput) trInput.value = item.text;
+        submitGeneralTextTranslation(item.text);
+      });
+      trStartersGrid.appendChild(btn);
+    }
+  }
+
+  if (modeTranslatorTab) {
+    modeTranslatorTab.addEventListener("click", () => setAppMode("translator"));
+  }
+  if (modeServicesTab) {
+    modeServicesTab.addEventListener("click", () => setAppMode("services"));
+  }
+  if (trTargetSelect) {
+    trTargetSelect.addEventListener("change", updateTrTargetBadge);
+  }
+  if (trSwapBtn) {
+    trSwapBtn.addEventListener("click", () => {
+      if (!trSourceSelect || !trTargetSelect) return;
+      const curSrc = trSourceSelect.value;
+      const curTgt = trTargetSelect.value;
+      const newSrc = curTgt;
+      const newTgt = curSrc === "auto" ? (curTgt === "en" ? "hi" : "en") : curSrc;
+      trSourceSelect.value = newSrc;
+      trTargetSelect.value = newTgt;
+      updateTrTargetBadge();
+      if (trTranslatedText && !trTranslatedText.classList.contains("is-placeholder") && trInput) {
+        trInput.value = trTranslatedText.textContent || "";
+      }
+    });
+  }
+  if (generalTranslateForm) {
+    generalTranslateForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (trInput) submitGeneralTextTranslation(trInput.value);
+    });
+  }
+  if (trClearBtn) {
+    trClearBtn.addEventListener("click", () => {
+      if (trInput) trInput.value = "";
+      if (trOriginalText) {
+        trOriginalText.classList.add("is-placeholder");
+        trOriginalText.textContent = "Your typed sentence or speech transcript will appear here.";
+      }
+      if (trTranslatedText) {
+        trTranslatedText.classList.add("is-placeholder");
+        trTranslatedText.textContent = "Natural translation will appear here.";
+      }
+      if (trDetectedBadge) trDetectedBadge.textContent = "Ready";
+      if (trCopyBtn) trCopyBtn.disabled = true;
+      setTrError("");
+      if (trInput) trInput.focus();
+    });
+  }
+  if (trCopyBtn) {
+    trCopyBtn.addEventListener("click", async () => {
+      if (!trTranslatedText || trTranslatedText.classList.contains("is-placeholder")) return;
+      try {
+        await navigator.clipboard.writeText(trTranslatedText.textContent || "");
+        trCopyBtn.textContent = "Copied";
+        window.setTimeout(() => { trCopyBtn.textContent = "Copy"; }, 1400);
+      } catch {
+        trCopyBtn.textContent = "Copy failed";
+        window.setTimeout(() => { trCopyBtn.textContent = "Copy"; }, 1400);
+      }
+    });
+  }
+
   for (const item of railNavItems) {
     item.addEventListener("click", () => {
       if (state.inFlight || state.isRecording) return;
+      setAppMode("services");
       const intentKey = item.dataset.intentQuick;
       state.activeIntentQuick = intentKey;
       for (const n of railNavItems) n.classList.toggle("is-active", n === item);
@@ -1166,20 +1444,9 @@
     });
   }
 
-  for (const tab of railTabs) {
-    tab.addEventListener("click", () => {
-      for (const t of railTabs) {
-        const active = t === tab;
-        t.classList.toggle("is-active", active);
-        t.setAttribute("aria-selected", active ? "true" : "false");
-      }
-      if (tab.dataset.navView === "examples" && examplesSection) {
-        examplesSection.scrollIntoView({ behavior: "smooth", block: "start" });
-      } else {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }
-    });
-  }
+  renderEverydayStarters();
+  updateTrTargetBadge();
+  setAppMode("translator");
 
   // Initialize Recorder
   const recorder = new window.BhashaRecorder.VoiceRecorder({
@@ -1213,7 +1480,11 @@
         setCardState(state.lastValidResponse ? state.lastValidResponse.status : "idle");
         return;
       }
-      submitAudioPrediction(blob, "microphone", stopPerf);
+      if (appMode === "translator") {
+        submitGeneralAudioTranslation(blob, "microphone");
+      } else {
+        submitAudioPrediction(blob, "microphone", stopPerf);
+      }
     },
     onCancel() {
       timerDisplay.textContent = window.BhashaRecorder.formatTimer(0);
@@ -1275,7 +1546,13 @@
   uploadInput.addEventListener("change", () => {
     const file = uploadInput.files && uploadInput.files[0];
     uploadInput.value = "";
-    if (file) submitAudioPrediction(file, "upload", performance.now());
+    if (file) {
+      if (appMode === "translator") {
+        submitGeneralAudioTranslation(file, "upload");
+      } else {
+        submitAudioPrediction(file, "upload", performance.now());
+      }
+    }
   });
 
   clearTextBtn.addEventListener("click", () => {

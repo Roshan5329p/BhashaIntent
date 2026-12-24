@@ -17,7 +17,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.audio import MAX_UPLOAD_BYTES
+from src.asr import ASRError
+from src.audio import AudioProcessingError, MAX_UPLOAD_BYTES, decode_and_validate_audio
+from src.general_translator import translate_general
 from src.pipeline import BhashaPipeline
 from src.schemas import (
     ConversationContext,
@@ -30,6 +32,9 @@ from src.schemas import (
     SimulateRequest,
     SimulateResponse,
     StatusEnum,
+    TimingsMs,
+    TranslateResponse,
+    TranslateTextRequest,
 )
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -316,6 +321,166 @@ def simulate_action(payload: SimulateRequest, request: Request) -> SimulateRespo
         intent=payload.intent,
         slots=clean_slots,
         summary=summary,
+    )
+
+
+@app.post("/api/translate-text", response_model=TranslateResponse)
+def translate_text_endpoint(payload: TranslateTextRequest, request: Request) -> TranslateResponse:
+    """General-purpose Hindi/Telugu/English text translation (independent of intent NLU)."""
+    _check_rate_limit(request)
+    t_start = time.perf_counter()
+    req_id = f"tr_{uuid.uuid4().hex[:12]}"
+    res = translate_general(
+        text=payload.text,
+        source_lang=payload.source_lang,
+        target_lang=payload.target_lang,
+    )
+    total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+    if res.error or not res.translated_text:
+        return TranslateResponse(
+            request_id=req_id,
+            input_type="text",
+            status="error",
+            original_text=payload.text,
+            source_lang=payload.source_lang,
+            detected_source_lang=res.detected_source_lang,
+            target_lang=payload.target_lang,
+            provider=res.provider,
+            timings_ms=TimingsMs(translation=res.latency_ms, total=total_ms),
+            error=ErrorDetail(
+                code=ErrorCode.INTERNAL,
+                message=res.error or "Translation failed. Please retry.",
+            ),
+        )
+    return TranslateResponse(
+        request_id=req_id,
+        input_type="text",
+        status="ok",
+        original_text=res.original_text,
+        translated_text=res.translated_text,
+        source_lang=res.source_lang,
+        detected_source_lang=res.detected_source_lang,
+        target_lang=res.target_lang,
+        provider=res.provider,
+        timings_ms=TimingsMs(translation=res.latency_ms, total=total_ms),
+    )
+
+
+@app.post("/api/translate-audio", response_model=TranslateResponse)
+async def translate_audio_endpoint(
+    request: Request,
+    audio: UploadFile = File(...),
+    source_lang: str = Form("auto"),
+    target_lang: str = Form("en"),
+    input_type: str = Form("upload"),
+) -> TranslateResponse:
+    """General-purpose audio transcription + translation (independent of intent NLU)."""
+    _check_rate_limit(request)
+    t_start = time.perf_counter()
+    req_id = f"tra_{uuid.uuid4().hex[:12]}"
+    src = source_lang if source_lang in {"auto", "hi", "te", "en"} else "auto"
+    tgt = target_lang if target_lang in {"hi", "te", "en"} else "en"
+    in_type = input_type if input_type in {"microphone", "upload"} else "upload"
+
+    try:
+        raw_bytes = await audio.read(MAX_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_UPLOAD_BYTES:
+            return TranslateResponse(
+                request_id=req_id,
+                input_type=in_type,
+                status="error",
+                source_lang=src,
+                target_lang=tgt,
+                timings_ms=TimingsMs(total=round((time.perf_counter() - t_start) * 1000.0, 2)),
+                error=ErrorDetail(
+                    code=ErrorCode.INVALID_AUDIO,
+                    message="Audio file exceeds the 5 MB limit.",
+                ),
+            )
+    except Exception:
+        return TranslateResponse(
+            request_id=req_id,
+            input_type=in_type,
+            status="error",
+            source_lang=src,
+            target_lang=tgt,
+            timings_ms=TimingsMs(total=round((time.perf_counter() - t_start) * 1000.0, 2)),
+            error=ErrorDetail(code=ErrorCode.INTERNAL, message="Failed to read uploaded audio."),
+        )
+
+    t_dec = time.perf_counter()
+    try:
+        decoded = decode_and_validate_audio(raw_bytes, audio.filename or "audio.webm")
+    except AudioProcessingError as exc:
+        dec_ms = round((time.perf_counter() - t_dec) * 1000.0, 2)
+        total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+        return TranslateResponse(
+            request_id=req_id,
+            input_type=in_type,
+            status="error",
+            source_lang=src,
+            target_lang=tgt,
+            timings_ms=TimingsMs(decode=dec_ms, total=total_ms),
+            error=ErrorDetail(code=exc.code, message=exc.message),
+        )
+    dec_ms = round((time.perf_counter() - t_dec) * 1000.0, 2)
+
+    t_asr = time.perf_counter()
+    try:
+        asr_result = pipeline.asr_adapter.transcribe(
+            decoded.wav_path, language_pair=src, mode="mixed"
+        )
+        transcript = asr_result.text if hasattr(asr_result, "text") else str(asr_result)
+        asr_lang = getattr(asr_result, "language", None)
+    except ASRError as exc:
+        asr_ms = round((time.perf_counter() - t_asr) * 1000.0, 2)
+        total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+        decoded.cleanup()
+        return TranslateResponse(
+            request_id=req_id,
+            input_type=in_type,
+            status="error",
+            source_lang=src,
+            target_lang=tgt,
+            timings_ms=TimingsMs(decode=dec_ms, asr=asr_ms, total=total_ms),
+            error=ErrorDetail(code=ErrorCode.ASR_FAILED, message=str(exc)),
+        )
+    finally:
+        decoded.cleanup()
+    asr_ms = round((time.perf_counter() - t_asr) * 1000.0, 2)
+
+    effective_src = asr_lang if (src == "auto" and asr_lang in {"hi", "te", "en"}) else src
+    res = translate_general(text=transcript, source_lang=effective_src, target_lang=tgt)
+    total_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+
+    if res.error or not res.translated_text:
+        return TranslateResponse(
+            request_id=req_id,
+            input_type=in_type,
+            status="error",
+            original_text=transcript,
+            source_lang=src,
+            detected_source_lang=res.detected_source_lang or asr_lang,
+            target_lang=tgt,
+            provider=res.provider,
+            timings_ms=TimingsMs(decode=dec_ms, asr=asr_ms, translation=res.latency_ms, total=total_ms),
+            error=ErrorDetail(
+                code=ErrorCode.INTERNAL,
+                message=res.error or "Translation failed after transcription.",
+            ),
+        )
+
+    return TranslateResponse(
+        request_id=req_id,
+        input_type=in_type,
+        status="ok",
+        original_text=transcript,
+        translated_text=res.translated_text,
+        source_lang=src,
+        detected_source_lang=res.detected_source_lang or asr_lang,
+        target_lang=tgt,
+        provider=res.provider,
+        timings_ms=TimingsMs(decode=dec_ms, asr=asr_ms, translation=res.latency_ms, total=total_ms),
     )
 
 

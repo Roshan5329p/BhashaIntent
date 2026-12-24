@@ -9,9 +9,13 @@ from typing import Any
 from src.asr.base import ASRError, ASRResult, BaseASRAdapter
 from src.schemas import ErrorCode
 
-_LANGUAGE_MAP = {
+_LANGUAGE_MAP: dict[str, str | None] = {
     "hi-en": "hi",
     "te-en": "te",
+    "hi": "hi",
+    "te": "te",
+    "en": "en",
+    "auto": None,
 }
 
 
@@ -114,13 +118,14 @@ class WhisperASRAdapter(BaseASRAdapter):
         t0 = time.perf_counter()
         beam_size = max(1, int(os.getenv("BHASHA_WHISPER_BEAM_SIZE", "5")))
         try:
-            segments, info = self._model.transcribe(
-                wav_path,
-                language=lang,
-                task="transcribe",
-                vad_filter=False,
-                beam_size=beam_size,
-            )
+            transcribe_kwargs: dict[str, Any] = {
+                "task": "transcribe",
+                "vad_filter": False,
+                "beam_size": beam_size,
+            }
+            if lang is not None:
+                transcribe_kwargs["language"] = lang
+            segments, info = self._model.transcribe(wav_path, **transcribe_kwargs)
             transcript = " ".join(
                 seg.text.strip() for seg in segments if getattr(seg, "text", "").strip()
             ).strip()
