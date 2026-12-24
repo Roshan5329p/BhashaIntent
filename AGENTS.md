@@ -9,6 +9,7 @@
 6. No secrets, private recordings, or model weights in git.
 7. Publish voices only with explicit permission (`consent_public: true`).
 8. Ask the user before anything destructive, paid, or publicly visible (deploy, tunnel, push to a public repo).
+9. Whenever a task pauses, blocks, or stops waiting unexpectedly, notify the user clearly once with the current status and next step (and never say you are waiting without actually scheduling a timer or background task).
 
 ## Environment
 - OS: Windows 11, PowerShell 5.1 (never use `&&` or `||` in shell commands; use `;` and check `$LASTEXITCODE`).
