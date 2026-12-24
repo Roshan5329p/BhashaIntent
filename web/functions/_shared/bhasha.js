@@ -515,6 +515,19 @@ function extractFirstJson(raw) {
   }
 }
 
+const INVALID_LOCATIONS = new Set([
+  "nearest",
+  "near",
+  "nearby",
+  "close",
+  "closest",
+  "local",
+  "here",
+  "there",
+  "paas",
+  "daggara",
+]);
+
 function sanitizeSlots(rawSlots) {
   const out = {};
   if (!rawSlots || typeof rawSlots !== "object") return out;
@@ -524,7 +537,10 @@ function sanitizeSlots(rawSlots) {
     if (!sv) continue;
     if (SLOT_ENUMS[k] && !SLOT_ENUMS[k].includes(sv)) continue;
     if (SLOT_PATTERNS[k] && !SLOT_PATTERNS[k].test(sv)) continue;
-    if (k === "location" && (sv.length < 2 || sv.length > 80)) continue;
+    if (k === "location") {
+      if (sv.length < 2 || sv.length > 80) continue;
+      if (INVALID_LOCATIONS.has(sv.toLowerCase())) continue;
+    }
     if (ID_SLOTS.has(k) || SLOT_ENUMS[k] || k === "date" || k === "location") {
       out[k] = sv;
     }

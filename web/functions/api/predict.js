@@ -76,9 +76,9 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
-  const langHint = lp === "te-en" ? "te" : "hi";
+  // Let Whisper auto-detect language so code-mixed hi-en / te-en speech transcribes naturally.
   const audioBytes = new Uint8Array(await audioFile.arrayBuffer());
-  const asr = await transcribeAudioWithAI(env.AI, audioBytes, langHint);
+  const asr = await transcribeAudioWithAI(env.AI, audioBytes, "auto");
   if (asr.error) {
     return jsonResponse({
       schema_version: "1.0",
