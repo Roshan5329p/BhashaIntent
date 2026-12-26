@@ -2374,6 +2374,49 @@ body {
   }
 }
 
+/* Smooth panel transitions & interactive micro-feedback */
+.translator-mode-panel:not(.is-hidden),
+.services-mode-panel:not(.is-hidden) {
+  animation: panelReveal 0.24s ease both;
+}
+
+@keyframes panelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tr-swap-btn svg {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tr-swap-btn.is-swapping svg {
+  transform: rotate(180deg);
+}
+
+.btn.is-copied {
+  background: #ECFDF5;
+  border-color: #10B981;
+  color: #047857;
+  transform: scale(1.03);
+}
+
+@media (max-width: 640px) {
+  .tr-output-grid,
+  .translator-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tr-swap-btn {
+    justify-self: center;
+  }
+}
+
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   .bento-card,
@@ -2382,7 +2425,10 @@ body {
   .slot-chip,
   .pink-ring-1,
   .receipt-box.is-entering,
-  .receipt-box.is-entering .receipt-check-path {
+  .receipt-box.is-entering .receipt-check-path,
+  .translator-mode-panel:not(.is-hidden),
+  .services-mode-panel:not(.is-hidden),
+  .tr-output-text.is-loading {
     animation: none !important;
   }
 
@@ -2392,7 +2438,8 @@ body {
   .example-btn,
   .quick-tile,
   .rail-nav-item,
-  .timeline-cursor {
+  .timeline-cursor,
+  .tr-swap-btn svg {
     transition: none !important;
   }
 }

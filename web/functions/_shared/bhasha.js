@@ -194,15 +194,67 @@ export const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
-export function jsonResponse(payload, status = 200) {
+export function jsonResponse(payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
       ...CORS_HEADERS,
+      ...extraHeaders,
     },
   });
+}
+
+// Lightweight per-isolate sliding-window rate limiter (no external DB or paid KV needed).
+const RATE_BUCKETS = new Map();
+const RATE_MAX_KEYS = 500;
+
+export function checkRateLimit(request, maxPerMin = 30) {
+  const ip =
+    request.headers.get("CF-Connecting-IP") ||
+    (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() ||
+    "unknown";
+  const now = Date.now();
+  const cutoff = now - 60000;
+
+  if (RATE_BUCKETS.size > RATE_MAX_KEYS) {
+    for (const [key, tsList] of RATE_BUCKETS.entries()) {
+      const kept = tsList.filter((t) => t > cutoff);
+      if (kept.length === 0) RATE_BUCKETS.delete(key);
+      else RATE_BUCKETS.set(key, kept);
+    }
+  }
+
+  const hits = (RATE_BUCKETS.get(ip) || []).filter((t) => t > cutoff);
+  if (hits.length >= maxPerMin) {
+    RATE_BUCKETS.set(ip, hits);
+    const retryAfterSec = Math.max(1, Math.ceil((hits[0] + 60000 - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+  hits.push(now);
+  RATE_BUCKETS.set(ip, hits);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export function resetRateLimitForTest() {
+  RATE_BUCKETS.clear();
+}
+
+// Privacy-safe structured operational logger (NEVER logs user text, transcripts, or audio).
+export function logOp(event, meta = {}) {
+  const safe = {
+    event,
+    route: meta.route || null,
+    status: meta.status || null,
+    source_lang: meta.source_lang || null,
+    target_lang: meta.target_lang || null,
+    ms: typeof meta.ms === "number" ? meta.ms : null,
+    error_code: meta.error_code || null,
+  };
+  console.log(JSON.stringify(safe));
 }
 
 export function optionsResponse() {
@@ -319,28 +371,75 @@ function buildTranslationPrompt(sourceHint, targetLang) {
   ].join(" ");
 }
 
-export async function translateTextWithAI(ai, text, sourceLang = "auto", targetLang = "en", languagePair = undefined) {
-  const t0 = Date.now();
-  const sourceHint = detectScriptHint(text, sourceLang, languagePair);
+function hasTargetScript(text, targetLang) {
+  if (!text) return false;
+  // Skip check if text has no alphabetic letters (pure numbers/IDs/punctuation).
+  if (!/\p{L}/u.test(text)) return true;
+  if (targetLang === "te") return TELUGU_RE.test(text);
+  if (targetLang === "hi") return DEVANAGARI_RE.test(text);
+  return true;
+}
+
+async function runLlmOnce(ai, systemPrompt, userText) {
   const aiResult = await ai.run(LLM_MODEL, {
     messages: [
-      { role: "system", content: buildTranslationPrompt(sourceHint, targetLang) },
-      { role: "user", content: text },
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userText },
     ],
     temperature: 0,
     max_tokens: 240,
   });
-
   const rawOut =
     typeof aiResult?.response === "string"
       ? aiResult.response
       : aiResult?.choices?.[0]?.message?.content;
-  const translated = stripOuterQuotes(rawOut);
-  const latency_ms = Date.now() - t0;
+  return stripOuterQuotes(rawOut);
+}
+
+export async function translateTextWithAI(ai, text, sourceLang = "auto", targetLang = "en", languagePair = undefined) {
+  const t0 = Date.now();
+  const sourceHint = detectScriptHint(text, sourceLang, languagePair);
+  const sysPrompt = buildTranslationPrompt(sourceHint, targetLang);
+
+  let translated = "";
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      translated = await runLlmOnce(ai, sysPrompt, text);
+      if (translated) break;
+      lastErr = new Error("Empty translation returned by Workers AI.");
+    } catch (err) {
+      if (isQuotaError(err)) throw err;
+      lastErr = err;
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  }
 
   if (!translated) {
-    throw new Error("Empty translation returned by Workers AI.");
+    throw lastErr || new Error("Empty translation returned by Workers AI.");
   }
+
+  // Ensure proper native script when Hindi (Devanagari) or Telugu script is requested.
+  if (!hasTargetScript(translated, targetLang)) {
+    const scriptName = targetLang === "te" ? "Telugu script (తెలుగు)" : "Hindi Devanagari script (हिन्दी)";
+    try {
+      const rewritten = await runLlmOnce(
+        ai,
+        `Rewrite the following translation into natural ${scriptName}. Preserve proper nouns, numbers, and alphanumeric IDs exactly. Output ONLY the rewritten text.`,
+        translated
+      );
+      if (rewritten && hasTargetScript(rewritten, targetLang)) {
+        translated = rewritten;
+      }
+    } catch (err) {
+      if (isQuotaError(err)) throw err;
+      // Keep first valid translation if rewrite transiently fails.
+    }
+  }
+
+  const latency_ms = Date.now() - t0;
 
   return {
     translated_text: translated,

@@ -3,8 +3,10 @@ import {
   MAX_AUDIO_BYTES,
   VALID_SOURCES,
   VALID_TARGETS,
+  checkRateLimit,
   formatAiError,
   jsonResponse,
+  logOp,
   makeRequestId,
   optionsResponse,
   transcribeAudioWithAI,
@@ -18,6 +20,19 @@ export function onRequestOptions() {
 export async function onRequestPost({ request, env }) {
   const tStart = Date.now();
   const reqId = makeRequestId("tra");
+
+  const rl = checkRateLimit(request, 20);
+  if (!rl.allowed) {
+    logOp("rate_limited", { route: "/api/translate-audio", status: 429, ms: Date.now() - tStart, error_code: "RATE_LIMITED" });
+    return jsonResponse({
+      schema_version: "1.0",
+      request_id: reqId,
+      input_type: "upload",
+      status: "error",
+      timings_ms: { total: Date.now() - tStart },
+      error: { code: "INTERNAL", message: `Too many audio requests. Please wait ${rl.retryAfterSec}s and try again.` },
+    }, 429, { "Retry-After": String(rl.retryAfterSec) });
+  }
 
   if (!env || !env.AI) {
     return jsonResponse({
@@ -83,6 +98,9 @@ export async function onRequestPost({ request, env }) {
   const audioBytes = new Uint8Array(await audioFile.arrayBuffer());
   const asr = await transcribeAudioWithAI(env.AI, audioBytes, src);
   if (asr.error) {
+    const totalMs = Date.now() - tStart;
+    const isQuota = String(asr.error.message || "").toLowerCase().includes("quota");
+    logOp("translate_audio_asr_error", { route: "/api/translate-audio", status: "error", source_lang: src, target_lang: tgt, ms: totalMs, error_code: isQuota ? "QUOTA_EXHAUSTED" : asr.error.code });
     return jsonResponse({
       schema_version: "1.0",
       request_id: reqId,
@@ -90,9 +108,9 @@ export async function onRequestPost({ request, env }) {
       status: "error",
       source_lang: src,
       target_lang: tgt,
-      timings_ms: { decode: 0, asr: asr.asr_ms || null, total: Date.now() - tStart },
+      timings_ms: { decode: 0, asr: asr.asr_ms || null, total: totalMs },
       error: asr.error,
-    });
+    }, isQuota ? 429 : 200);
   }
 
   const effectiveSrc =
@@ -102,6 +120,8 @@ export async function onRequestPost({ request, env }) {
 
   try {
     const tr = await translateTextWithAI(env.AI, asr.text, effectiveSrc, tgt);
+    const totalMs = Date.now() - tStart;
+    logOp("translate_audio", { route: "/api/translate-audio", status: "ok", source_lang: tr.detected_source_lang || asr.language, target_lang: tgt, ms: totalMs });
     return jsonResponse({
       schema_version: "1.0",
       request_id: reqId,
@@ -118,12 +138,14 @@ export async function onRequestPost({ request, env }) {
         asr: asr.asr_ms,
         nlu: null,
         translation: tr.latency_ms,
-        total: Date.now() - tStart,
+        total: totalMs,
       },
       error: null,
     });
   } catch (err) {
     const info = formatAiError(err, "Translation failed after speech transcription.");
+    const totalMs = Date.now() - tStart;
+    logOp("translate_audio_mt_error", { route: "/api/translate-audio", status: "error", source_lang: src, target_lang: tgt, ms: totalMs, error_code: info.status === 429 ? "QUOTA_EXHAUSTED" : "INTERNAL" });
     return jsonResponse({
       schema_version: "1.0",
       request_id: reqId,
@@ -134,8 +156,8 @@ export async function onRequestPost({ request, env }) {
       detected_source_lang: asr.language,
       target_lang: tgt,
       provider: LLM_PROVIDER,
-      timings_ms: { decode: 0, asr: asr.asr_ms, total: Date.now() - tStart },
+      timings_ms: { decode: 0, asr: asr.asr_ms, total: totalMs },
       error: { code: info.code, message: info.message },
-    });
+    }, info.status === 429 ? 429 : 200);
   }
 }

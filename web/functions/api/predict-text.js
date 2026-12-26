@@ -1,6 +1,8 @@
 import {
   MAX_TEXT_CHARS,
+  checkRateLimit,
   jsonResponse,
+  logOp,
   makeRequestId,
   optionsResponse,
   readBoundedJson,
@@ -12,7 +14,21 @@ export function onRequestOptions() {
 }
 
 export async function onRequestPost({ request, env }) {
+  const tStart = Date.now();
   const reqId = makeRequestId("pt");
+
+  const rl = checkRateLimit(request, 30);
+  if (!rl.allowed) {
+    logOp("rate_limited", { route: "/api/predict-text", status: 429, ms: Date.now() - tStart, error_code: "RATE_LIMITED" });
+    return jsonResponse({
+      schema_version: "1.0",
+      request_id: reqId,
+      input_type: "text",
+      status: "error",
+      language_pair: { value: "hi-en", source: "default" },
+      error: { code: "INTERNAL", message: `Too many requests. Please wait ${rl.retryAfterSec}s and try again.` },
+    }, 429, { "Retry-After": String(rl.retryAfterSec) });
+  }
 
   if (!env || !env.AI) {
     return jsonResponse({
@@ -72,5 +88,6 @@ export async function onRequestPost({ request, env }) {
     inputType: "text",
     requestId: reqId,
   });
+  logOp("predict_text", { route: "/api/predict-text", status: response.status, source_lang: languagePair, ms: Date.now() - tStart, error_code: response.error?.code });
   return jsonResponse(response);
 }

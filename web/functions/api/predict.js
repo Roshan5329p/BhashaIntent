@@ -1,6 +1,8 @@
 import {
   MAX_AUDIO_BYTES,
+  checkRateLimit,
   jsonResponse,
+  logOp,
   makeRequestId,
   optionsResponse,
   runPublicServiceNLU,
@@ -12,7 +14,21 @@ export function onRequestOptions() {
 }
 
 export async function onRequestPost({ request, env }) {
+  const tStart = Date.now();
   const reqId = makeRequestId("pa");
+
+  const rl = checkRateLimit(request, 20);
+  if (!rl.allowed) {
+    logOp("rate_limited", { route: "/api/predict", status: 429, ms: Date.now() - tStart, error_code: "RATE_LIMITED" });
+    return jsonResponse({
+      schema_version: "1.0",
+      request_id: reqId,
+      input_type: "upload",
+      status: "error",
+      language_pair: { value: "hi-en", source: "default" },
+      error: { code: "INTERNAL", message: `Too many audio requests. Please wait ${rl.retryAfterSec}s and try again.` },
+    }, 429, { "Retry-After": String(rl.retryAfterSec) });
+  }
 
   if (!env || !env.AI) {
     return jsonResponse({
@@ -102,5 +118,6 @@ export async function onRequestPost({ request, env }) {
     asrMs: asr.asr_ms,
     asrModel: asr.model,
   });
+  logOp("predict_audio", { route: "/api/predict", status: response.status, source_lang: lp, ms: Date.now() - tStart, error_code: response.error?.code });
   return jsonResponse(response);
 }

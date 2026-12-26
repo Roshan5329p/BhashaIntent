@@ -1,5 +1,7 @@
 import {
+  checkRateLimit,
   jsonResponse,
+  logOp,
   optionsResponse,
   readBoundedJson,
   validateSlotsForSimulate,
@@ -10,9 +12,20 @@ export function onRequestOptions() {
 }
 
 export async function onRequestPost({ request }) {
+  const tStart = Date.now();
+  const rl = checkRateLimit(request, 30);
+  if (!rl.allowed) {
+    logOp("rate_limited", { route: "/api/simulate", status: 429, ms: Date.now() - tStart, error_code: "RATE_LIMITED" });
+    return jsonResponse(
+      { detail: { code: "RATE_LIMITED", message: `Too many requests. Please wait ${rl.retryAfterSec}s and try again.` } },
+      429,
+      { "Retry-After": String(rl.retryAfterSec) }
+    );
+  }
   const parsed = await readBoundedJson(request);
   if (parsed.error) {
-    return jsonResponse({ detail: { code: "INVALID_REQUEST", message: parsed.error } }, parsed.status);
+    logOp("simulate", { route: "/api/simulate", status: "ok", ms: Date.now() - tStart });
+  return jsonResponse({ detail: { code: "INVALID_REQUEST", message: parsed.error } }, parsed.status);
   }
 
   const body = parsed.data || {};
@@ -56,6 +69,7 @@ export async function onRequestPost({ request }) {
   const summary =
     `SIMULATED ${intent} executed` + (parts.length > 0 ? ` (${parts.join(", ")})` : "");
 
+  logOp("simulate", { route: "/api/simulate", status: "ok", ms: Date.now() - tStart });
   return jsonResponse({
     simulated: true,
     label: "SIMULATED",

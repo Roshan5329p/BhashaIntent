@@ -1294,15 +1294,135 @@
     }
   }
 
+  const TR_CACHE_MAX = 25;
+  const trSessionCache = new Map();
+  let trActiveController = null;
+  let trSlowTimer = null;
+
+  function clearTrSlowTimer() {
+    if (trSlowTimer !== null) {
+      window.clearTimeout(trSlowTimer);
+      trSlowTimer = null;
+    }
+  }
+
+  function armTrSlowTimer(message) {
+    clearTrSlowTimer();
+    trSlowTimer = window.setTimeout(() => {
+      if (trMetaNote) trMetaNote.textContent = message;
+    }, 3000);
+  }
+
+  function abortTrInFlight() {
+    clearTrSlowTimer();
+    if (trActiveController) {
+      trActiveController.abort();
+      trActiveController = null;
+    }
+  }
+
+  function cacheSetTr(key, value) {
+    if (trSessionCache.size >= TR_CACHE_MAX) {
+      const oldestKey = trSessionCache.keys().next().value;
+      trSessionCache.delete(oldestKey);
+    }
+    trSessionCache.set(key, value);
+  }
+
+  async function fetchJsonWithRetry(url, init, { timeoutMs = 25000, maxRetries = 1 } = {}) {
+    let lastErr = null;
+    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+      const controller = new AbortController();
+      const parentSignal = init && init.signal;
+      let timedOut = false;
+      const onParentAbort = () => controller.abort();
+      if (parentSignal) {
+        if (parentSignal.aborted) {
+          const abortErr = new DOMException("Aborted", "AbortError");
+          throw abortErr;
+        }
+        parentSignal.addEventListener("abort", onParentAbort, { once: true });
+      }
+      const timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+
+      try {
+        const res = await fetch(url, { ...init, signal: controller.signal });
+        if (res.status === 429) {
+          let msg = "Rate limit or daily free-tier AI quota reached. Please wait and try again.";
+          try {
+            const j = await res.json();
+            if (j?.error?.message) msg = j.error.message;
+          } catch (_) {}
+          const qErr = new Error(msg);
+          qErr.noRetry = true;
+          throw qErr;
+        }
+        if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxRetries) {
+          await new Promise((r) => window.setTimeout(r, 600));
+          continue;
+        }
+        if (!res.ok) {
+          const httpErr = new Error(`HTTP ${res.status}`);
+          if (res.status < 500) httpErr.noRetry = true;
+          throw httpErr;
+        }
+        return await res.json();
+      } catch (err) {
+        if (parentSignal && parentSignal.aborted) {
+          throw err;
+        }
+        if (timedOut) {
+          lastErr = new Error("Request timed out. Please retry.");
+        } else {
+          lastErr = err;
+        }
+        if (err && err.noRetry) throw err;
+        if (attempt < maxRetries) {
+          await new Promise((r) => window.setTimeout(r, 600));
+          continue;
+        }
+        throw lastErr;
+      } finally {
+        window.clearTimeout(timeoutId);
+        if (parentSignal) parentSignal.removeEventListener("abort", onParentAbort);
+      }
+    }
+    throw lastErr || new Error("Request failed.");
+  }
+
   async function submitGeneralTextTranslation(text) {
     const clean = String(text || "").trim();
     if (!clean) {
       setTrError("Please enter text to translate.");
       return;
     }
+    const src = trSourceSelect ? trSourceSelect.value : "auto";
+    const tgt = trTargetSelect ? trTargetSelect.value : "en";
+    const cacheKey = `${src}|${tgt}|${clean}`;
+
+    // Cancel any previous stale translation request.
+    abortTrInFlight();
     lastTrRequest = { type: "text", text: clean };
     if (trEditTranscriptBtn) trEditTranscriptBtn.classList.add("is-hidden");
     setTrError("");
+
+    // Reuse session-only in-memory cache (never persisted to disk/localStorage).
+    if (trSessionCache.has(cacheKey)) {
+      const cached = trSessionCache.get(cacheKey);
+      renderGeneralTranslation(cached);
+      if (trMetaNote) {
+        trMetaNote.textContent = `${cached.provider || "translator"} · instant (session cache)`;
+      }
+      setCardState("ready");
+      return;
+    }
+
+    const controller = new AbortController();
+    trActiveController = controller;
+
     if (trSubmitBtn) {
       trSubmitBtn.disabled = true;
       trSubmitBtn.textContent = "Translating…";
@@ -1312,24 +1432,26 @@
       trTranslatedText.classList.remove("is-placeholder");
       trTranslatedText.textContent = "Translating…";
     }
+    armTrSlowTimer("Still translating on Cloudflare edge…");
     setCardState("processing", "Translating text…");
     try {
-      const res = await fetch(apiUrl("/api/translate-text"), {
+      const data = await fetchJsonWithRetry(apiUrl("/api/translate-text"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: clean,
-          source_lang: trSourceSelect ? trSourceSelect.value : "auto",
-          target_lang: trTargetSelect ? trTargetSelect.value : "en",
-        }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+        body: JSON.stringify({ text: clean, source_lang: src, target_lang: tgt }),
+        signal: controller.signal,
+      }, { timeoutMs: 25000, maxRetries: 1 });
+
+      if (controller.signal.aborted) return;
       renderGeneralTranslation(data);
+      if (data.status === "ok" && data.translated_text) {
+        cacheSetTr(cacheKey, data);
+      }
       setCardState(data.status === "ok" ? "ready" : "error");
     } catch (err) {
+      if (err && err.name === "AbortError") return;
       const msg = err && err.message ? err.message : "Cloud translation service unavailable.";
-      setTrError(`Translation failed (${msg}). Please retry in a moment.`, true);
+      setTrError(`Translation failed (${msg}). Your input is preserved — retry anytime.`, true);
       if (trTranslatedText) {
         trTranslatedText.classList.remove("is-loading");
         trTranslatedText.classList.add("is-placeholder");
@@ -1337,6 +1459,10 @@
       }
       setCardState("error", msg);
     } finally {
+      if (trActiveController === controller) {
+        trActiveController = null;
+        clearTrSlowTimer();
+      }
       if (trSubmitBtn) {
         trSubmitBtn.disabled = false;
         trSubmitBtn.textContent = "Translate →";
@@ -1346,18 +1472,22 @@
 
   async function submitGeneralAudioTranslation(blobOrFile, inputType) {
     if (!blobOrFile) return;
+    abortTrInFlight();
     lastTrRequest = { type: "audio", blob: blobOrFile, inputType };
     if (trEditTranscriptBtn) trEditTranscriptBtn.classList.add("is-hidden");
     if (blobOrFile.size > MAX_UPLOAD_BYTES) {
       setTrError("INVALID_AUDIO: Audio file exceeds the 3 MB free-tier cloud limit (~20s recording).");
       return;
     }
+    const controller = new AbortController();
+    trActiveController = controller;
     setTrError("");
     if (trTranslatedText) {
       trTranslatedText.classList.add("is-loading");
       trTranslatedText.classList.remove("is-placeholder");
       trTranslatedText.textContent = "Transcribing & translating audio…";
     }
+    armTrSlowTimer("Still transcribing speech on Cloudflare Whisper…");
     setCardState("processing", "Transcribing & translating audio…");
     const formData = new FormData();
     const mime = String(blobOrFile.type || "").toLowerCase();
@@ -1371,24 +1501,30 @@
     formData.append("target_lang", trTargetSelect ? trTargetSelect.value : "en");
     formData.append("input_type", inputType);
     try {
-      const res = await fetch(apiUrl("/api/translate-audio"), {
+      const data = await fetchJsonWithRetry(apiUrl("/api/translate-audio"), {
         method: "POST",
         body: formData,
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+        signal: controller.signal,
+      }, { timeoutMs: 35000, maxRetries: 0 });
+      if (controller.signal.aborted) return;
       renderGeneralTranslation(data);
       setCardState(data.status === "ok" ? "ready" : "error");
       if (trEditTranscriptBtn && data.original_text) trEditTranscriptBtn.classList.remove("is-hidden");
     } catch (err) {
+      if (err && err.name === "AbortError") return;
       const msg = err && err.message ? err.message : "Audio translation failed.";
-      setTrError(`Audio translation failed (${msg}). Please retry or use a shorter clip.`, true);
+      setTrError(`Audio translation failed (${msg}). You can retry or type directly above.`, true);
       if (trTranslatedText) {
         trTranslatedText.classList.remove("is-loading");
         trTranslatedText.classList.add("is-placeholder");
-        trTranslatedText.textContent = "Translation unavailable — please retry.";
+        trTranslatedText.textContent = "Translation unavailable — please retry or use text input.";
       }
       setCardState("error", msg);
+    } finally {
+      if (trActiveController === controller) {
+        trActiveController = null;
+        clearTrSlowTimer();
+      }
     }
   }
 
@@ -1444,6 +1580,10 @@
   if (trSwapBtn) {
     trSwapBtn.addEventListener("click", () => {
       if (!trSourceSelect || !trTargetSelect) return;
+      trSwapBtn.classList.remove("is-swapping");
+      void trSwapBtn.offsetWidth;
+      trSwapBtn.classList.add("is-swapping");
+      window.setTimeout(() => trSwapBtn.classList.remove("is-swapping"), 340);
       const curSrc = trSourceSelect.value;
       const curTgt = trTargetSelect.value;
       const newSrc = curTgt;
@@ -1475,6 +1615,7 @@
   }
   if (trClearBtn) {
     trClearBtn.addEventListener("click", () => {
+      abortTrInFlight();
       if (trInput) trInput.value = "";
       if (trEditTranscriptBtn) trEditTranscriptBtn.classList.add("is-hidden");
       if (trOriginalText) {
@@ -1496,8 +1637,12 @@
       if (!trTranslatedText || trTranslatedText.classList.contains("is-placeholder")) return;
       try {
         await navigator.clipboard.writeText(trTranslatedText.textContent || "");
-        trCopyBtn.textContent = "Copied";
-        window.setTimeout(() => { trCopyBtn.textContent = "Copy"; }, 1400);
+        trCopyBtn.textContent = "Copied ✓";
+        trCopyBtn.classList.add("is-copied");
+        window.setTimeout(() => {
+          trCopyBtn.textContent = "Copy";
+          trCopyBtn.classList.remove("is-copied");
+        }, 1500);
       } catch {
         trCopyBtn.textContent = "Copy failed";
         window.setTimeout(() => { trCopyBtn.textContent = "Copy"; }, 1400);
