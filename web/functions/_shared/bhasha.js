@@ -313,7 +313,8 @@ function buildTranslationPrompt(sourceHint, targetLang) {
         ? "Write natural Telugu in Telugu script (do not return Romanized Telugu unless keeping proper names, brands, or IDs)."
         : "Write natural, fluent English.",
     "Only negate the specific clause that contains a negation word; never carry negation into a separate positive clause.",
-    "Preserve speaker perspective ('my' vs 'our' vs 'the', 'tell me' vs 'tell them'), tone, dates, proper names, numbers, and exact alphanumeric IDs including leading zeros (e.g., 004521, APP-0042, APT-0089).",
+    "Preserve speaker perspective ('my' vs 'our' vs 'the', 'tell me' vs 'tell them'), tone, dates, proper names, numbers, and exact alphanumeric IDs including leading zeros (e.g., 004521, APP-0042, APT-0089). When spoken digits appear in Telugu/Hindi words (e.g., zero/shunya/sunna ... one/okati), transcribe EVERY spoken digit without dropping trailing digits.",
+    "If the input appears to be a slightly noisy speech-recognition transcript (split words, minor vowel-length or retroflex spelling slips), infer the natural spoken meaning from full-sentence context without inventing unrelated details or altering the speaker's intent.",
     `Output ONLY the ${targetLabel} translation with no explanation, labels, or surrounding quotes.`,
   ].join(" ");
 }
