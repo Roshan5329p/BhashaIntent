@@ -294,7 +294,7 @@ function buildTranslationPrompt(sourceHint, targetLang) {
 
   if (sourceHint === "te" || sourceHint === "auto") {
     srcHints.push(
-      "If input is Telugu or Roman Telugu (Tenglish), note: 'na'/'naa' = 'my', 'ma'/'maa' = 'our', '-oddu'/'cheyyoddu'/'vaddu' = negate only that verb, 'kakunda' = 'instead of', 'undo' = 'exists/there is' (not English 'undo')."
+      "If input is Telugu or Roman Telugu (Tenglish), note: 'na'/'naa' = 'my', 'ma'/'maa' = 'our', 'repu' = 'tomorrow', '-oddu'/'cheyyoddu'/'vaddu' or '-aku'/'cheyyaku' = negative imperative ('bill pay cheyyaku' = \"don't pay the bill\"), 'vellanu'/'cheyyanu'/'kadu' = negate that verb ('repu office ki vellanu' = \"I won't go to the office tomorrow\"), 'kakunda' = 'instead of', 'undo' = 'exists/there is' (not English 'undo')."
     );
   }
   if (sourceHint === "hi" || sourceHint === "auto") {
@@ -349,6 +349,49 @@ export async function translateTextWithAI(ai, text, sourceLang = "auto", targetL
   };
 }
 
+const SILENCE_HALLUCINATION_RE =
+  /^(thank you|thanks for watching|thanks for listening|subscribe|please subscribe|like and subscribe|subtitles by|amara\.org|you|bye|goodbye|music|applause|laughter|silence|oh|uh|um|hm+|mhm+|\[.*\]|\(.*\))[\s.!?…]*$/i;
+
+export function hasSupportedAudioSignature(bytes) {
+  if (!bytes || bytes.length < 12) return false;
+  // WAV: RIFF....WAVE
+  if (
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45
+  ) return true;
+  // OGG: OggS
+  if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return true;
+  // WebM / Matroska EBML
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return true;
+  // FLAC: fLaC
+  if (bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43) return true;
+  // MP3: ID3 tag or MPEG frame sync
+  if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true;
+  if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return true;
+  // MP4 / M4A: ....ftyp
+  if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) return true;
+  return false;
+}
+
+function isLikelyHallucination(text, avgLogprob) {
+  const clean = String(text || "").trim();
+  if (!clean) return true;
+  // Punctuation / symbols only
+  if (/^[\p{P}\p{S}\s]+$/u.test(clean)) return true;
+  // Single character repeated loop (e.g. "అ అ అ అ అ")
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 4 && new Set(words.map((w) => w.toLowerCase())).size === 1) {
+    return true;
+  }
+  // Known Whisper silence boilerplate when confidence is low or absent
+  if (SILENCE_HALLUCINATION_RE.test(clean)) {
+    if (avgLogprob === null || avgLogprob === undefined || avgLogprob < -0.6) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function transcribeAudioWithAI(ai, audioBytes, langHint = "auto") {
   if (!audioBytes || audioBytes.length < MIN_AUDIO_BYTES) {
     return { error: { code: "TOO_SHORT", message: "Audio recording is too short or empty. Please speak clearly and try again." } };
@@ -356,15 +399,23 @@ export async function transcribeAudioWithAI(ai, audioBytes, langHint = "auto") {
   if (audioBytes.length > MAX_AUDIO_BYTES) {
     return { error: { code: "INVALID_AUDIO", message: "Audio file exceeds the 3 MB free-tier cloud limit (~20s recording)." } };
   }
+  if (!hasSupportedAudioSignature(audioBytes)) {
+    return { error: { code: "INVALID_AUDIO", message: "Unsupported or corrupted audio format. Please upload WAV, MP3, WebM, OGG, M4A, or FLAC." } };
+  }
 
   const t0 = Date.now();
-  let modelUsed = ASR_MODEL;
   let result;
 
   try {
     const input = {
       audio: uint8ToBase64(audioBytes),
       task: "transcribe",
+      vad_filter: true,
+      condition_on_previous_text: false,
+      no_speech_threshold: 0.6,
+      compression_ratio_threshold: 2.4,
+      log_prob_threshold: -1.0,
+      hallucination_silence_threshold: 0.5,
     };
     if (langHint === "hi" || langHint === "te" || langHint === "en") {
       input.language = langHint;
@@ -374,28 +425,31 @@ export async function transcribeAudioWithAI(ai, audioBytes, langHint = "auto") {
     if (isQuotaError(primaryErr)) {
       return { error: { code: "ASR_FAILED", message: QUOTA_MESSAGE } };
     }
-    // Fallback to standard Whisper model on Cloudflare Workers AI
-    modelUsed = ASR_FALLBACK_MODEL;
-    try {
-      result = await ai.run(ASR_FALLBACK_MODEL, {
-        audio: Array.from(audioBytes),
-      });
-    } catch (fallbackErr) {
-      if (isQuotaError(fallbackErr)) {
-        return { error: { code: "ASR_FAILED", message: QUOTA_MESSAGE } };
-      }
-      return {
-        error: {
-          code: "ASR_FAILED",
-          message: "Cloud speech transcription failed. Please try a shorter clear WAV/MP3/WebM clip or use text input.",
-        },
-      };
-    }
+    // Do NOT silently fall back to legacy @cf/openai/whisper (no language/VAD controls).
+    return {
+      error: {
+        code: "ASR_FAILED",
+        message: "Cloud speech recognition failed. No misleading translation was generated — please retry or use Edit transcript / text input.",
+      },
+      asr_ms: Date.now() - t0,
+      model: ASR_MODEL,
+    };
+  }
+
+  const asr_ms = Date.now() - t0;
+  const info = result?.transcription_info || null;
+  if (info && typeof info.duration_after_vad === "number" && info.duration_after_vad <= 0.15) {
+    return {
+      error: {
+        code: "SILENCE",
+        message: "No speech detected after noise filtering. Please speak clearly closer to the mic and try again.",
+      },
+      asr_ms,
+      model: ASR_MODEL,
+    };
   }
 
   const text = typeof result?.text === "string" ? result.text.trim() : "";
-  const asr_ms = Date.now() - t0;
-
   if (!text) {
     return {
       error: {
@@ -403,16 +457,66 @@ export async function transcribeAudioWithAI(ai, audioBytes, langHint = "auto") {
         message: "No speech detected in the audio. Please speak clearly and try again.",
       },
       asr_ms,
-      model: modelUsed,
+      model: ASR_MODEL,
+    };
+  }
+
+  const segments = Array.isArray(result?.segments) ? result.segments : [];
+  let avgLogprob = null;
+  if (segments.length > 0) {
+    const allNoSpeech = segments.every(
+      (s) => typeof s?.no_speech_prob === "number" && s.no_speech_prob > 0.75
+    );
+    if (allNoSpeech) {
+      return {
+        error: {
+          code: "SILENCE",
+          message: "No clear speech detected in the audio. Please try recording again in a quieter place.",
+        },
+        asr_ms,
+        model: ASR_MODEL,
+      };
+    }
+    const allLowConf = segments.every(
+      (s) =>
+        (typeof s?.avg_logprob === "number" && s.avg_logprob < -1.3) ||
+        (typeof s?.compression_ratio === "number" && s.compression_ratio > 2.4)
+    );
+    if (allLowConf) {
+      return {
+        error: {
+          code: "ASR_FAILED",
+          message: "Speech confidence was too low to translate reliably. Please speak clearly, retry, or type your text.",
+        },
+        asr_ms,
+        model: ASR_MODEL,
+      };
+    }
+    const lpVals = segments
+      .map((s) => s?.avg_logprob)
+      .filter((v) => typeof v === "number");
+    if (lpVals.length > 0) {
+      avgLogprob = lpVals.reduce((a, b) => a + b, 0) / lpVals.length;
+    }
+  }
+
+  if (isLikelyHallucination(text, avgLogprob)) {
+    return {
+      error: {
+        code: "SILENCE",
+        message: "Background noise or silence was detected instead of clear speech. Please retry or type your sentence.",
+      },
+      asr_ms,
+      model: ASR_MODEL,
     };
   }
 
   return {
     text,
-    language: typeof result?.transcription_info?.language === "string"
-      ? result.transcription_info.language
+    language: typeof info?.language === "string"
+      ? info.language
       : (langHint !== "auto" ? langHint : null),
-    model: modelUsed,
+    model: ASR_MODEL,
     asr_ms,
   };
 }

@@ -1132,7 +1132,7 @@
     }
   }
 
-  function setLanguagePair(lang) {
+  function setLanguagePair(lang, syncTranslatorSelect = true) {
     if (lang !== "hi-en" && lang !== "te-en") return;
     state.languagePair = lang;
     for (const btn of langButtons) {
@@ -1142,6 +1142,14 @@
     }
     textInput.placeholder = LANG_PLACEHOLDERS[lang] || LANG_PLACEHOLDERS["hi-en"];
     if (calloutLang) calloutLang.textContent = lang;
+    if (syncTranslatorSelect && trSourceSelect) {
+      const nextSrc = lang === "te-en" ? "te" : "hi";
+      trSourceSelect.value = nextSrc;
+      if (trTargetSelect && trTargetSelect.value === nextSrc) {
+        trTargetSelect.value = "en";
+        updateTrTargetBadge();
+      }
+    }
     updateTelemetryLine(resultCard.dataset.state || "idle");
   }
 
@@ -1180,6 +1188,7 @@
   let lastTrRequest = null;
   const trDetectedBadge = document.getElementById("trDetectedBadge");
   const trOriginalText = document.getElementById("trOriginalText");
+  const trEditTranscriptBtn = document.getElementById("trEditTranscriptBtn");
   const trTargetBadge = document.getElementById("trTargetBadge");
   const trTranslatedText = document.getElementById("trTranslatedText");
   const trCopyBtn = document.getElementById("trCopyBtn");
@@ -1292,6 +1301,7 @@
       return;
     }
     lastTrRequest = { type: "text", text: clean };
+    if (trEditTranscriptBtn) trEditTranscriptBtn.classList.add("is-hidden");
     setTrError("");
     if (trSubmitBtn) {
       trSubmitBtn.disabled = true;
@@ -1336,17 +1346,26 @@
 
   async function submitGeneralAudioTranslation(blobOrFile, inputType) {
     if (!blobOrFile) return;
+    lastTrRequest = { type: "audio", blob: blobOrFile, inputType };
+    if (trEditTranscriptBtn) trEditTranscriptBtn.classList.add("is-hidden");
     if (blobOrFile.size > MAX_UPLOAD_BYTES) {
       setTrError("INVALID_AUDIO: Audio file exceeds the 3 MB free-tier cloud limit (~20s recording).");
       return;
     }
     setTrError("");
+    if (trTranslatedText) {
+      trTranslatedText.classList.add("is-loading");
+      trTranslatedText.classList.remove("is-placeholder");
+      trTranslatedText.textContent = "Transcribing & translating audio…";
+    }
     setCardState("processing", "Transcribing & translating audio…");
     const formData = new FormData();
+    const mime = String(blobOrFile.type || "").toLowerCase();
+    const ext = mime.includes("wav") ? "wav" : mime.includes("ogg") ? "ogg" : "webm";
     const filename =
       blobOrFile instanceof File && blobOrFile.name
         ? blobOrFile.name
-        : `recording.${(blobOrFile.type || "webm").includes("ogg") ? "ogg" : "webm"}`;
+        : `recording.${ext}`;
     formData.append("audio", blobOrFile, filename);
     formData.append("source_lang", trSourceSelect ? trSourceSelect.value : "auto");
     formData.append("target_lang", trTargetSelect ? trTargetSelect.value : "en");
@@ -1360,9 +1379,15 @@
       const data = await res.json();
       renderGeneralTranslation(data);
       setCardState(data.status === "ok" ? "ready" : "error");
+      if (trEditTranscriptBtn && data.original_text) trEditTranscriptBtn.classList.remove("is-hidden");
     } catch (err) {
       const msg = err && err.message ? err.message : "Audio translation failed.";
-      setTrError(`Audio translation failed (${msg}). Please retry or use a shorter clip.`);
+      setTrError(`Audio translation failed (${msg}). Please retry or use a shorter clip.`, true);
+      if (trTranslatedText) {
+        trTranslatedText.classList.remove("is-loading");
+        trTranslatedText.classList.add("is-placeholder");
+        trTranslatedText.textContent = "Translation unavailable — please retry.";
+      }
       setCardState("error", msg);
     }
   }
@@ -1406,6 +1431,13 @@
   if (modeServicesTab) {
     modeServicesTab.addEventListener("click", () => setAppMode("services"));
   }
+  if (trSourceSelect) {
+    trSourceSelect.addEventListener("change", () => {
+      const val = trSourceSelect.value;
+      if (val === "te") setLanguagePair("te-en", false);
+      else if (val === "hi") setLanguagePair("hi-en", false);
+    });
+  }
   if (trTargetSelect) {
     trTargetSelect.addEventListener("change", updateTrTargetBadge);
   }
@@ -1430,9 +1462,21 @@
       if (trInput) submitGeneralTextTranslation(trInput.value);
     });
   }
+  if (trEditTranscriptBtn) {
+    trEditTranscriptBtn.addEventListener("click", () => {
+      if (!trInput || !trOriginalText) return;
+      trInput.value = trOriginalText.textContent || "";
+      trInput.scrollIntoView({ behavior: "smooth", block: "center" });
+      trInput.focus();
+      if (trMetaNote) {
+        trMetaNote.textContent = "Edit the recognized transcript above and click Translate →";
+      }
+    });
+  }
   if (trClearBtn) {
     trClearBtn.addEventListener("click", () => {
       if (trInput) trInput.value = "";
+      if (trEditTranscriptBtn) trEditTranscriptBtn.classList.add("is-hidden");
       if (trOriginalText) {
         trOriginalText.classList.add("is-placeholder");
         trOriginalText.textContent = "Your typed sentence or speech transcript will appear here.";
@@ -1567,6 +1611,8 @@
       if (code === "NO_DEVICE") micAlertTitle.textContent = "No microphone detected.";
       else if (code === "DEVICE_BUSY") micAlertTitle.textContent = "Microphone is busy.";
       else if (code === "UNSUPPORTED") micAlertTitle.textContent = "Recording not supported.";
+      else if (code === "TOO_SHORT") micAlertTitle.textContent = "Recording too short.";
+      else if (code === "SILENCE") micAlertTitle.textContent = "No speech detected.";
       else micAlertTitle.textContent = "Microphone permission denied.";
       const msg = err && err.message ? err.message : "Microphone access denied or unavailable.";
       micAlertBody.textContent = msg;

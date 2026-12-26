@@ -76,9 +76,9 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
-  // Let Whisper auto-detect language so code-mixed hi-en / te-en speech transcribes naturally.
+  // Explicitly pass Telugu language conditioning for te-en; keep auto-detect for hi-en code-mixing.
   const audioBytes = new Uint8Array(await audioFile.arrayBuffer());
-  const asr = await transcribeAudioWithAI(env.AI, audioBytes, "auto");
+  const asr = await transcribeAudioWithAI(env.AI, audioBytes, lp === "te-en" ? "te" : "auto");
   if (asr.error) {
     return jsonResponse({
       schema_version: "1.0",
